@@ -1,0 +1,41 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \".claude/hooks/ponytail_session_start.py\"",
+            "statusMessage": "Loading ponytail skill..."
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \".claude/hooks/ponytail_prompt_submit.py\"",
+            "statusMessage": "Applying ponytail mode..."
+          }
+        ]
+      }
+    ]
+  },
+  "enabledPlugins": {
+    "superpowers@claude-plugins-official": true,
+    "code-review@claude-plugins-official": true,
+    "skill-creator@claude-plugins-official": true,
+    "code-simplifier@claude-plugins-official": true,
+    "claude-code-setup@claude-plugins-official": true,
+    "claude-md-management@claude-plugins-official": true,
+    "coderabbit@claude-plugins-official": true,
+    "data-engineering@claude-plugins-official": true,
+    "gitlab@claude-plugins-official": true,
+    "linear@claude-plugins-official": true,
+    "mcp-server-dev@claude-plugins-official": true,
+    "pinecone@claude-plugins-official": true,
+    "security-guidance@claude-plugins-official": true
+  }
+}
