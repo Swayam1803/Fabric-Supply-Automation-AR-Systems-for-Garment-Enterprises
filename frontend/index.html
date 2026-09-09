@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Atelier — AR Fitting</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="src/ui/styles.css" />
+</head>
+<body>
+
+<header id="site-header" class="site-header">
+  <div class="site-header__inner">
+    <span class="brand">ATELIER</span>
+    <nav class="steps" aria-label="progress">
+      <span class="step" data-step="gallery">1&nbsp;&nbsp;Select</span>
+      <span class="step" data-step="ar">2&nbsp;&nbsp;Try On</span>
+      <span class="step" data-step="result">3&nbsp;&nbsp;Result</span>
+    </nav>
+  </div>
+</header>
+
+<section id="screen-gallery" class="screen">
+  <div class="container">
+    <h1>Choose a garment</h1>
+    <p class="subtitle">Pick a piece to try on with your camera.</p>
+    <div id="garment-grid" class="garment-grid"></div>
+  </div>
+</section>
+
+<section id="screen-ar" class="screen" hidden>
+  <div id="status">connecting…</div>
+  <!-- Hidden: raw capture source only. The visible output is #viewer, drawn
+       from the composited (garment-warped) frames the backend sends back. -->
+  <video id="webcam" autoplay playsinline muted hidden></video>
+  <canvas id="viewer"></canvas>
+  <div class="ar-actions">
+    <button id="try-ai-btn" class="btn btn--secondary">AI Try-On (beta, ~5 min)</button>
+    <button id="continue-to-sizing" class="btn">Continue to sizing →</button>
+  </div>
+
+  <div id="ai-result-overlay" class="ai-overlay" hidden>
+    <div id="ai-countdown" class="ai-overlay__countdown" hidden>
+      <div id="ai-countdown-number" class="ai-overlay__countdown-number">5</div>
+      <p>Get in position&nbsp;&mdash; capturing in&hellip;</p>
+    </div>
+    <div id="ai-result-loading" class="ai-overlay__loading">
+      <div class="spinner"></div>
+      <p>Generating your AI try-on&nbsp;&mdash; this can take several minutes. Don't close this tab.</p>
+    </div>
+    <img id="ai-result-img" alt="AI-generated try-on result" hidden />
+    <div id="ai-result-error" class="ai-overlay__error" hidden></div>
+    <button id="ai-result-close" class="btn btn--secondary">Close</button>
+  </div>
+</section>
+
+<section id="screen-result" class="screen" hidden>
+  <div class="container container--narrow">
+    <h1>Get your size</h1>
+    <p class="subtitle">Enter your height, we'll estimate the rest from your camera.</p>
+    <form id="size-form">
+      <label for="height-input">Your height (cm)</label>
+      <input id="height-input" type="number" min="1" step="0.1" required />
+      <button type="submit" class="btn">Estimate size</button>
+    </form>
+    <div id="size-spinner" class="spinner" hidden></div>
+    <div id="size-output" class="size-output"></div>
+  </div>
+</section>
+
+<script type="module" src="src/ui/app.js"></script>
+</body>
+</html>

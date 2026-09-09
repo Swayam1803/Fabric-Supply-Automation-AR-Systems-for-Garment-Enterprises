@@ -99,6 +99,20 @@ rule most responsible for preventing random, unstructured file creation.
 - [ ] Benchmark numbers recorded and honest (no fabricated figures)
 - [ ] README complete, contribution table below fully filled with real evidence
 
+## Phase 9 — Authentication, Roles & Routing
+**Modules touched:** 7 (Database & User Profiles — extends `users` schema), 8 (Frontend — adds login/register/admin screens + real browser routing)
+**Tasks:**
+- Extend `users` with `name`/`role`/`created_at`; env-seeded admin account
+- Backend-enforced role check (`require_admin`) — never trust role from the client
+- Login/Register screens gating the existing homepage; minimal admin dashboard (user list)
+- Real `pushState`/`popstate` routing so Back/Forward move through the app's own screens instead of leaving the site
+- Fix the WebSocket/webcam leak in `viewer.js` when re-selecting a garment
+**Exit criteria:**
+- [ ] Register → login → homepage works end-to-end against live Atlas, password confirmed hashed
+- [ ] Non-admin blocked from `/admin` (backend-enforced, not just hidden), admin can view the user list
+- [ ] Browser Back/Forward correctly step through login → home → tryon → result instead of leaving the site
+- [ ] Selecting a second garment after going Back does not leak a duplicate WebSocket/webcam stream
+
 ---
 
 ## Contribution Table (fill in with real evidence as each phase completes)
@@ -107,7 +121,7 @@ rule most responsible for preventing random, unstructured file creation.
 |---|---|---|---|
 | 2D pose only | 3D skeleton reconstruction | 2 | _(screenshot path)_ |
 | No AR | 2D + 3D AR garment try-on | 3 | _(video/screenshot path)_ |
-| Basic MediaPipe only | Deep learning fabric classifier | 4 | _(accuracy number + path)_ |
-| Manual sizing | ML-assisted size recommendation | 5 | _(test case outputs)_ |
-| Local storage only | Cloud DB + user profiles | 6 | _(demo notes)_ |
+| Basic MediaPipe only | Deep learning fabric classifier | 4 | 78.3% accuracy, `benchmarks/results/fabric_classifier_accuracy.json` (DTD-proxy-labeled, see `05_PROGRESS.md` 2026-08-07 entry for the labeling-limitation caveat) |
+| Manual sizing | ML-assisted size recommendation | 5 | 5/5 hand-checked measurement sets correct via live `/recommend-size`; 99.6% held-out accuracy on synthetic training data, `05_PROGRESS.md` 2026-08-09 entry (synthetic-label-recovery caveat noted) |
+| Local storage only | Cloud DB + user profiles | 6 | Verified live against a real MongoDB Atlas cluster: register → login → save measurement → full server restart → login again → measurement still present; raw `password_hash` field confirmed hashed, not plaintext, `05_PROGRESS.md` 2026-09-03 addendum |
 | Console output | Full responsive AR web UI | 7 | _(mobile screenshot)_ |

@@ -36,6 +36,7 @@
     "linear@claude-plugins-official": true,
     "mcp-server-dev@claude-plugins-official": true,
     "pinecone@claude-plugins-official": true,
-    "security-guidance@claude-plugins-official": true
+    "security-guidance@claude-plugins-official": true,
+    "remember@claude-plugins-official": true
   }
 }

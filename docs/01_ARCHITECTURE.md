@@ -28,6 +28,7 @@ project-root/
 │   ├── pose/                    # Module 2 — pose estimation
 │   ├── reconstruction_3d/       # Module 3 — 3D body reconstruction
 │   ├── tryon/                   # Module 4 — AR try-on backend logic
+│   │   └── assets/               # real garment photos (transparent PNG) for the 2D overlay, backend-read
 │   ├── fabric_ml/                # Module 5 — fabric classification
 │   ├── sizing/                  # Module 6 — size recommendation
 │   ├── db/                      # Module 7 — database models + access
@@ -56,10 +57,10 @@ project-root/
 |---|---|---|
 | Backend framework | FastAPI | async, auto docs, better than senior's Flask |
 | Pose estimation | MediaPipe Pose | already proven at 80% in senior's project, has z-coord for 3D |
-| 3D reconstruction | Open3D (backend) | free, well-documented, CPU-friendly |
+| 3D reconstruction | matplotlib `mplot3d` (backend) | Open3D has no installable wheel for this machine's Python 3.14 (confirmed Phase 2); matplotlib is free, CPU-only, and already resolvable |
 | Computer vision | OpenCV | fabric/garment image warping, overlay |
 | AR rendering | Three.js + WebGL | browser-based, no app install, free |
-| ML framework | TensorFlow Lite | CPU inference, quantizable, free |
+| ML framework | PyTorch (training) + ONNX Runtime (inference) | TensorFlow/TFLite have no installable wheel for this machine's Python 3.14 (confirmed Phase 4, same class of gap as Phase 2's Open3D issue); torch+torchvision resolve cleanly and provide pretrained MobileNetV2; ONNX gives a quantizable, CPU-only, free inference format with a lightweight runtime for serving |
 | Classical ML | scikit-learn | size recommendation hybrid layer |
 | Database | MongoDB Atlas free tier | free, document model fits measurement data well |
 | Auth | Simple email+hashed password | no need for OAuth complexity at this scope |
@@ -79,4 +80,4 @@ User + session data -> DB module -> persisted, retrieved for history
 - Python: snake_case files and functions, PascalCase classes
 - One FastAPI router file per module, mounted in `backend/api/`
 - Test files: `tests/backend/<module>/test_<thing>.py`, mirroring source path
-- Model artifacts named `<module>_<version>.tflite` / `.pkl`, never overwritten silently — bump version in filename
+- Model artifacts named `<module>_<version>.onnx` / `.pkl`, never overwritten silently — bump version in filename

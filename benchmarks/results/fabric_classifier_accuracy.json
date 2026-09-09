@@ -1,0 +1,68 @@
+{
+  "overall_accuracy": 0.7833333333333333,
+  "total_test_images": 120,
+  "per_class": {
+    "cotton": {
+      "correct": 20,
+      "total": 24,
+      "accuracy": 0.8333333333333334
+    },
+    "denim": {
+      "correct": 13,
+      "total": 24,
+      "accuracy": 0.5416666666666666
+    },
+    "polyester": {
+      "correct": 22,
+      "total": 24,
+      "accuracy": 0.9166666666666666
+    },
+    "silk": {
+      "correct": 24,
+      "total": 24,
+      "accuracy": 1.0
+    },
+    "stretch": {
+      "correct": 15,
+      "total": 24,
+      "accuracy": 0.625
+    }
+  },
+  "confusion_matrix": {
+    "cotton": {
+      "cotton": 20,
+      "denim": 0,
+      "polyester": 2,
+      "silk": 1,
+      "stretch": 1
+    },
+    "denim": {
+      "cotton": 6,
+      "denim": 13,
+      "polyester": 2,
+      "silk": 2,
+      "stretch": 1
+    },
+    "polyester": {
+      "cotton": 2,
+      "denim": 0,
+      "polyester": 22,
+      "silk": 0,
+      "stretch": 0
+    },
+    "silk": {
+      "cotton": 0,
+      "denim": 0,
+      "polyester": 0,
+      "silk": 24,
+      "stretch": 0
+    },
+    "stretch": {
+      "cotton": 6,
+      "denim": 1,
+      "polyester": 1,
+      "silk": 1,
+      "stretch": 15
+    }
+  }
+}

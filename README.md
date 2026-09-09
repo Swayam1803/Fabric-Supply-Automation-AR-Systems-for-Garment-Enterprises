@@ -30,6 +30,41 @@ Read CLAUDE.md, then docs/05_PROGRESS.md, then all other files in docs/, and
 confirm your understanding of the current phase before doing anything else.
 ```
 
+## Known Limitations
+
+- **3D depth is relative, not true depth.** MediaPipe's landmark `z` is a
+  camera-relative estimate derived from a single 2D image — there's no
+  stereo camera or depth sensor involved (a hard constraint of this project,
+  see `docs/00_PROJECT_OVERVIEW.md`). Module 3's normalization fixes scale
+  and origin (hip-centered, torso-length-normalized) so skeletons are
+  comparable across shots, but the z-axis itself remains an approximation,
+  not a measured real-world depth value.
+
+- **No cloth physics.** Both try-on stages (Module 4) attach the garment
+  rigidly to torso landmarks — 2D affine warp in 3a, position/scale-follow in
+  3b. There's no draping, collision, or fabric simulation; this is explicitly
+  out of scope for the project (see `docs/00_PROJECT_OVERVIEW.md`).
+
+- **Placeholder garment assets.** The demo garments (`tests/fixtures/garment_shirt.png`
+  for 3a, `frontend/assets/garments/shirt_placeholder.glb` for 3b) are
+  generated programmatically (a flat silhouette and a torso-proportioned box,
+  respectively), not downloaded/modeled realistic assets — done to avoid a
+  network dependency and licensing risk. They prove the tracking/warping
+  logic works; swapping in real garment art or models doesn't change any code.
+
+- **Fabric classifier labels are a texture-pattern proxy, not real fiber
+  composition.** Module 5's classes (cotton, polyester, silk, denim, stretch)
+  are trained on the Describable Textures Dataset (DTD), the only public
+  dataset that's both small (625MB) and free/no-auth — but DTD labels images
+  by visual texture pattern, not fiber content. Each class is mapped to its
+  closest DTD analogue (`stretch`→`knitted`, `denim`→`crosshatched`,
+  `cotton`→`woven`, `polyester`→`meshed`, `silk`→`smeared`); see
+  `docs/phase-logs/phase4-plan.md` and the 2026-08-07 entry in
+  `docs/05_PROGRESS.md` for why. The recorded 78.3% accuracy
+  (`benchmarks/results/fabric_classifier_accuracy.json`) measures how well
+  the model tells these DTD textures apart, not real-world fiber
+  identification — `polyester` and `silk` are the weakest of the 5 mappings.
+
 ## Origin
 
 This project builds on a senior's fabric/body measurement system (MediaPipe +
