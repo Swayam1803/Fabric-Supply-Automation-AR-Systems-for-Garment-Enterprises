@@ -68,3 +68,44 @@ def ramanujan_circumference(a: float, b: float) -> float:
     semi-major/minor axes `a`, `b` (same units as the result).
     """
     return math.pi * (3 * (a + b) - math.sqrt((3 * a + b) * (a + 3 * b)))
+
+
+LEFT_ELBOW, RIGHT_ELBOW = 13, 14
+LEFT_WRIST, RIGHT_WRIST = 15, 16
+LEFT_ANKLE, RIGHT_ANKLE = 27, 28
+
+
+def _dist_px(a: Landmark, b: Landmark, image_width_px: int, image_height_px: int) -> float:
+    return math.hypot((a.x - b.x) * image_width_px, (a.y - b.y) * image_height_px)
+
+
+def shoulder_width_cm(landmarks: list[Landmark], image_width_px: int, image_height_px: int, cm_per_px: float, shoulder_factor: float) -> float:
+    """MediaPipe's shoulder landmarks are joint centers, not the outer
+    shoulder edge -- `shoulder_factor` (config default 1.12) corrects for that.
+    """
+    px = _dist_px(landmarks[LEFT_SHOULDER], landmarks[RIGHT_SHOULDER], image_width_px, image_height_px)
+    return px * cm_per_px * shoulder_factor
+
+
+def arm_lengths_cm(landmarks: list[Landmark], image_width_px: int, image_height_px: int, cm_per_px: float) -> tuple[float, float]:
+    """Returns (left_arm_cm, right_arm_cm) -- shoulder->elbow->wrist, each
+    side independently, so callers can check left/right symmetry."""
+    def one_side(shoulder_i, elbow_i, wrist_i):
+        return (
+            _dist_px(landmarks[shoulder_i], landmarks[elbow_i], image_width_px, image_height_px)
+            + _dist_px(landmarks[elbow_i], landmarks[wrist_i], image_width_px, image_height_px)
+        ) * cm_per_px
+
+    return one_side(LEFT_SHOULDER, LEFT_ELBOW, LEFT_WRIST), one_side(RIGHT_SHOULDER, RIGHT_ELBOW, RIGHT_WRIST)
+
+
+def torso_length_cm(landmarks: list[Landmark], image_height_px: int, cm_per_px: float) -> float:
+    shoulder_y = (landmarks[LEFT_SHOULDER].y + landmarks[RIGHT_SHOULDER].y) / 2 * image_height_px
+    hip_y = (landmarks[LEFT_HIP].y + landmarks[RIGHT_HIP].y) / 2 * image_height_px
+    return (hip_y - shoulder_y) * cm_per_px
+
+
+def inseam_cm(landmarks: list[Landmark], image_height_px: int, cm_per_px: float, inseam_factor: float) -> float:
+    hip_y = (landmarks[LEFT_HIP].y + landmarks[RIGHT_HIP].y) / 2 * image_height_px
+    ankle_y = (landmarks[LEFT_ANKLE].y + landmarks[RIGHT_ANKLE].y) / 2 * image_height_px
+    return (ankle_y - hip_y) * cm_per_px * inseam_factor

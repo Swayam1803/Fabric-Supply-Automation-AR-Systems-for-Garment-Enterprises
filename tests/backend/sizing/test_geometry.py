@@ -100,3 +100,61 @@ def test_ramanujan_circumference_matches_a_known_ellipse_approximation():
 
     expected = math.pi * (3 * (a + b) - math.sqrt((3 * a + b) * (a + 3 * b)))
     assert circumference == pytest.approx(expected, rel=1e-9)
+
+
+from backend.sizing.geometry import arm_lengths_cm, inseam_cm, shoulder_width_cm, torso_length_cm
+
+LEFT_ELBOW, RIGHT_ELBOW = 13, 14
+LEFT_WRIST, RIGHT_WRIST = 15, 16
+LEFT_ANKLE, RIGHT_ANKLE = 27, 28
+
+
+def _landmarks_for_lengths() -> list[Landmark]:
+    landmarks = [Landmark(x=0.5, y=0.5, z=0.0, visibility=1.0) for _ in range(33)]
+    landmarks[LEFT_SHOULDER] = Landmark(x=0.4, y=0.2, z=0.0, visibility=1.0)
+    landmarks[RIGHT_SHOULDER] = Landmark(x=0.6, y=0.2, z=0.0, visibility=1.0)
+    landmarks[LEFT_ELBOW] = Landmark(x=0.3, y=0.4, z=0.0, visibility=1.0)
+    landmarks[RIGHT_ELBOW] = Landmark(x=0.7, y=0.4, z=0.0, visibility=1.0)
+    landmarks[LEFT_WRIST] = Landmark(x=0.3, y=0.6, z=0.0, visibility=1.0)
+    landmarks[RIGHT_WRIST] = Landmark(x=0.7, y=0.6, z=0.0, visibility=1.0)
+    landmarks[LEFT_HIP] = Landmark(x=0.45, y=0.5, z=0.0, visibility=1.0)
+    landmarks[RIGHT_HIP] = Landmark(x=0.55, y=0.5, z=0.0, visibility=1.0)
+    landmarks[LEFT_ANKLE] = Landmark(x=0.45, y=0.9, z=0.0, visibility=1.0)
+    landmarks[RIGHT_ANKLE] = Landmark(x=0.55, y=0.9, z=0.0, visibility=1.0)
+    return landmarks
+
+
+def test_shoulder_width_cm_applies_the_correction_factor():
+    landmarks = _landmarks_for_lengths()
+    # shoulder px distance = 0.2 * 1000 = 200px, cm_per_px=0.5 -> 100cm raw
+
+    width = shoulder_width_cm(landmarks, image_width_px=1000, image_height_px=1000, cm_per_px=0.5, shoulder_factor=1.12)
+
+    assert width == pytest.approx(100 * 1.12)
+
+
+def test_arm_lengths_cm_returns_left_and_right_separately():
+    landmarks = _landmarks_for_lengths()
+
+    left_cm, right_cm = arm_lengths_cm(landmarks, image_width_px=1000, image_height_px=1000, cm_per_px=1.0)
+
+    assert left_cm == pytest.approx(right_cm)  # symmetric synthetic pose
+    assert left_cm > 0
+
+
+def test_torso_length_cm_is_shoulder_to_hip_distance():
+    landmarks = _landmarks_for_lengths()
+    # mid-shoulder y=0.2, mid-hip y=0.5 -> 0.3 * 1000px = 300px
+
+    length = torso_length_cm(landmarks, image_height_px=1000, cm_per_px=0.5)
+
+    assert length == pytest.approx(300 * 0.5)
+
+
+def test_inseam_cm_applies_the_correction_factor():
+    landmarks = _landmarks_for_lengths()
+    # mid-hip y=0.5, mid-ankle y=0.9 -> 0.4 * 1000px = 400px
+
+    length = inseam_cm(landmarks, image_height_px=1000, cm_per_px=0.5, inseam_factor=0.95)
+
+    assert length == pytest.approx(400 * 0.5 * 0.95)
