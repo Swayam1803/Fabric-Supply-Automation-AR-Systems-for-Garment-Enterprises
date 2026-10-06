@@ -1,0 +1,94 @@
+"""Public entry point for the dual-view measurement pipeline: aggregates
+accepted front+side frames, combines front-view widths with side-view
+depths into circumferences via Ramanujan's approximation, and validates
+the result -- returning either the final measurement dict or a
+"retake this view" result.
+"""
+import json
+from pathlib import Path
+
+from backend.sizing.aggregate import aggregate_frames
+from backend.sizing.geometry import (
+    arm_lengths_cm,
+    inseam_cm,
+    level_search_rows_px,
+    ramanujan_circumference,
+    scan_width_px,
+    shoulder_width_cm,
+    torso_center_x_px,
+    torso_length_cm,
+)
+from backend.sizing.scale import compute_cm_per_px
+from backend.sizing.validate import validate_measurements
+
+_CONFIG_PATH = Path(__file__).resolve().parent / "measurement_config.json"
+
+_LEVELS = ("neck", "chest", "waist", "hip")
+_WIDEST_BY_LEVEL = {"neck": True, "chest": True, "waist": False, "hip": True}
+
+
+def load_config() -> dict:
+    return json.loads(_CONFIG_PATH.read_text())
+
+
+def _per_frame_measurements(landmarks, mask, image_width_px: int, image_height_px: int, height_cm: float, config: dict) -> dict:
+    cm_per_px = compute_cm_per_px(mask, landmarks, image_height_px, height_cm)
+    rows = level_search_rows_px(landmarks, image_height_px, config["level_ratios"])
+    center_x = torso_center_x_px(landmarks, image_width_px)
+
+    out = {}
+    for level in _LEVELS:
+        width_px = scan_width_px(mask, rows[f"{level}_search"], center_x, widest=_WIDEST_BY_LEVEL[level])
+        out[f"{level}_cm"] = (width_px or 0) * cm_per_px
+
+    factors = config["correction_factors"]
+    out["shoulder_cm"] = shoulder_width_cm(landmarks, image_width_px, image_height_px, cm_per_px, factors["shoulder_factor"])
+    left_arm, right_arm = arm_lengths_cm(landmarks, image_width_px, image_height_px, cm_per_px)
+    out["left_arm_cm"], out["right_arm_cm"] = left_arm, right_arm
+    out["torso_cm"] = torso_length_cm(landmarks, image_height_px, cm_per_px)
+    out["inseam_cm"] = inseam_cm(landmarks, image_height_px, cm_per_px, factors["inseam_factor"])
+    return out
+
+
+def run_measurement_pipeline(front_accepted: list[tuple], side_accepted: list[tuple], height_cm: float, config: dict) -> dict:
+    front_per_frame = [_per_frame_measurements(lm, mask, w, h, height_cm, config) for lm, mask, w, h in front_accepted]
+    side_per_frame = [_per_frame_measurements(lm, mask, w, h, height_cm, config) for lm, mask, w, h in side_accepted]
+
+    front_agg, front_n = aggregate_frames(front_per_frame, config["mad_outlier_multiplier"])
+    side_agg, side_n = aggregate_frames(side_per_frame, config["mad_outlier_multiplier"])
+
+    if front_n < config["min_valid_frames"]:
+        return {"state": "retake", "view": "front", "message": "Not enough stable frames captured -- please retake the front view."}
+    if side_n < config["min_valid_frames"]:
+        return {"state": "retake", "view": "side", "message": "Not enough stable frames captured -- please retake the side view."}
+
+    factors = config["correction_factors"]
+    combined: dict = {"height_cm": round(height_cm, 1)}
+    for level in _LEVELS:
+        a, b = front_agg[f"{level}_cm"] / 2, side_agg[f"{level}_cm"] / 2
+        combined[f"{level}_width_cm"] = front_agg[f"{level}_cm"]
+        combined[f"{level}_depth_cm"] = side_agg[f"{level}_cm"]
+        combined[f"{level}_cm"] = ramanujan_circumference(a, b) * factors[f"{level}_factor"]
+
+    for key in ("shoulder_cm", "left_arm_cm", "right_arm_cm", "torso_cm", "inseam_cm"):
+        combined[key] = front_agg[key]
+
+    problems = validate_measurements(combined, config)
+    if problems:
+        return {"state": "retake", "view": "front_or_side", "message": "; ".join(problems)}
+
+    # Final schema: legacy-compatible keys + extras, rounded, internal
+    # *_width_cm/*_depth_cm scratch values dropped (they were only needed
+    # for the depth<width validation check above).
+    result = {
+        "chest_cm": round(combined["chest_cm"], 1),
+        "waist_cm": round(combined["waist_cm"], 1),
+        "hip_cm": round(combined["hip_cm"], 1),
+        "neck_cm": round(combined["neck_cm"], 1),
+        "shoulder_cm": round(combined["shoulder_cm"], 1),
+        "sleeve_cm": round((combined["left_arm_cm"] + combined["right_arm_cm"]) / 2, 1),
+        "torso_cm": round(combined["torso_cm"], 1),
+        "inseam_cm": round(combined["inseam_cm"], 1),
+        "height_cm": combined["height_cm"],
+    }
+    return result
