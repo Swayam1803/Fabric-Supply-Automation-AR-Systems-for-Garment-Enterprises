@@ -85,6 +85,41 @@ def test_pipeline_output_is_a_superset_of_the_legacy_schema():
         assert isinstance(result[key], float)
 
 
+def test_per_frame_measurements_returns_none_when_a_level_scan_fails():
+    """Review-focus finding: a missing per-level mask run was silently
+    turned into a fabricated 0cm width (`width_px or 0`), the exact
+    "silently averaged over garbage" pattern the plan's own Review Focus
+    section warns against -- validation sometimes caught the resulting
+    out-of-range value, but not always. A frame where a level's scan
+    genuinely fails must be excluded entirely, not faked."""
+    from backend.sizing.pipeline import _per_frame_measurements
+
+    config = load_config()
+    landmarks = _synthetic_landmarks()
+    # Mask stops well above the hip search range (hip_y=500px) -- hip's
+    # width scan must fail to find any run.
+    mask = np.zeros((IMG_H, IMG_W), dtype=np.uint8)
+    mask[int(IMG_H * 0.05):int(IMG_H * 0.45), 100:300] = 255
+
+    result = _per_frame_measurements(landmarks, mask, IMG_W, IMG_H, height_cm=175, config=config)
+
+    assert result is None
+
+
+def test_pipeline_requests_a_retake_when_every_frame_fails_a_level_scan():
+    config = load_config()
+    landmarks = _synthetic_landmarks()
+    bad_mask = np.zeros((IMG_H, IMG_W), dtype=np.uint8)
+    bad_mask[int(IMG_H * 0.05):int(IMG_H * 0.45), 100:300] = 255
+    front = [(landmarks, bad_mask, IMG_W, IMG_H) for _ in range(25)]
+    side = _accepted_frames(width_px=120)
+
+    result = run_measurement_pipeline(front, side, height_cm=175, config=config)
+
+    assert result.get("state") == "retake"
+    assert result.get("view") == "front"
+
+
 def test_pipeline_requests_a_retake_when_too_few_frames_survive_outlier_removal():
     config = load_config()
     landmarks = _synthetic_landmarks()

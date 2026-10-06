@@ -45,7 +45,12 @@ def _save_debug_overlay(view: str, accepted: list[tuple], config: dict) -> None:
     cv2.imwrite(str(DEBUG_DIR / f"{view}_overlay.jpg"), overlay)
 
 
-def _per_frame_measurements(landmarks, mask, image_width_px: int, image_height_px: int, height_cm: float, config: dict) -> dict:
+def _per_frame_measurements(landmarks, mask, image_width_px: int, image_height_px: int, height_cm: float, config: dict) -> dict | None:
+    """Returns None if any level's mask-row scan fails to find a run at
+    all -- that frame must be excluded from aggregation entirely, not
+    contribute a fabricated 0cm width for that measurement (the exact
+    "silently averaged over garbage" failure mode the plan's Review Focus
+    section warns against)."""
     cm_per_px = compute_cm_per_px(mask, landmarks, image_height_px, height_cm)
     rows = level_search_rows_px(landmarks, image_height_px, config["level_ratios"])
     center_x = torso_center_x_px(landmarks, image_width_px)
@@ -53,7 +58,9 @@ def _per_frame_measurements(landmarks, mask, image_width_px: int, image_height_p
     out = {}
     for level in _LEVELS:
         width_px = scan_width_px(mask, rows[f"{level}_search"], center_x, widest=_WIDEST_BY_LEVEL[level])
-        out[f"{level}_cm"] = (width_px or 0) * cm_per_px
+        if width_px is None:
+            return None
+        out[f"{level}_cm"] = width_px * cm_per_px
 
     factors = config["correction_factors"]
     out["shoulder_cm"] = shoulder_width_cm(landmarks, image_width_px, image_height_px, cm_per_px, factors["shoulder_factor"])
@@ -65,11 +72,11 @@ def _per_frame_measurements(landmarks, mask, image_width_px: int, image_height_p
 
 
 def run_measurement_pipeline(front_accepted: list[tuple], side_accepted: list[tuple], height_cm: float, config: dict) -> dict:
-    front_per_frame = [_per_frame_measurements(lm, mask, w, h, height_cm, config) for lm, mask, w, h in front_accepted]
-    side_per_frame = [_per_frame_measurements(lm, mask, w, h, height_cm, config) for lm, mask, w, h in side_accepted]
+    front_per_frame = [m for m in (_per_frame_measurements(lm, mask, w, h, height_cm, config) for lm, mask, w, h in front_accepted) if m is not None]
+    side_per_frame = [m for m in (_per_frame_measurements(lm, mask, w, h, height_cm, config) for lm, mask, w, h in side_accepted) if m is not None]
 
-    front_agg, front_n = aggregate_frames(front_per_frame, config["mad_outlier_multiplier"])
-    side_agg, side_n = aggregate_frames(side_per_frame, config["mad_outlier_multiplier"])
+    front_agg, front_n = aggregate_frames(front_per_frame, config["mad_outlier_multiplier"]) if front_per_frame else ({}, 0)
+    side_agg, side_n = aggregate_frames(side_per_frame, config["mad_outlier_multiplier"]) if side_per_frame else ({}, 0)
 
     if front_n < config["min_valid_frames"]:
         return {"state": "retake", "view": "front", "message": "Not enough stable frames captured -- please retake the front view."}

@@ -104,6 +104,40 @@ def test_handle_measurement_frame_cleans_the_mask_before_gating_and_storage(monk
     assert set(np.unique(stored_mask).tolist()) <= {0, 255}  # cleaned binary, not the raw 0.9 soft values
 
 
+def test_ws_rejects_an_out_of_range_height_and_closes():
+    """Review Focus: height input outside the valid range reaching the WS
+    endpoint must be rejected with a clear error and the socket closed --
+    exercised here at the real WS route, not just validate_height_cm's
+    unit test."""
+    client = TestClient(_measure_app())
+    with client.websocket_connect(f"/ws/measure?height_cm={CONFIG['height_cm_max'] + 1}") as ws:
+        response = ws.receive_json()
+        assert response["state"] == "error"
+
+        with pytest.raises(Exception):
+            ws.receive_json()  # server must have closed
+
+
+def test_ws_reports_waiting_for_body_and_stays_open_when_no_person_is_present():
+    """Review Focus: a frame with no detectable person must report
+    state == "waiting_for_body" and keep the connection open (never
+    raise/500) -- exercised at the real WS route with a real blank frame,
+    not just at the ViewCapture unit level."""
+    blank = np.zeros((480, 640, 3), dtype=np.uint8)
+    _, encoded = cv2.imencode(".jpg", blank)
+    message = base64.b64encode(encoded.tobytes()).decode("ascii")
+
+    client = TestClient(_measure_app())
+    with client.websocket_connect("/ws/measure?height_cm=175") as ws:
+        ws.send_text(message)
+        first = ws.receive_json()
+        assert first["state"] == "waiting_for_body"
+
+        ws.send_text(message)  # connection must still be open
+        second = ws.receive_json()
+        assert second["state"] == "waiting_for_body"
+
+
 def test_ws_closes_the_connection_after_a_successful_result(monkeypatch):
     """Security-review finding: once both views are done and the pipeline
     succeeds, the route kept looping -- every further message re-ran the
