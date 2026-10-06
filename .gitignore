@@ -4,4 +4,5 @@ __pycache__/
 .env
 ml/models/
 ml/vendor/
+backend/sizing/debug_captures/
 .pytest_cache/

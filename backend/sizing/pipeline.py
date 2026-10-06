@@ -7,6 +7,8 @@ the result -- returning either the final measurement dict or a
 import json
 from pathlib import Path
 
+import cv2
+
 from backend.sizing.aggregate import aggregate_frames
 from backend.sizing.geometry import (
     arm_lengths_cm,
@@ -22,6 +24,7 @@ from backend.sizing.scale import compute_cm_per_px
 from backend.sizing.validate import validate_measurements
 
 _CONFIG_PATH = Path(__file__).resolve().parent / "measurement_config.json"
+DEBUG_DIR = Path(__file__).resolve().parent / "debug_captures"
 
 _LEVELS = ("neck", "chest", "waist", "hip")
 _WIDEST_BY_LEVEL = {"neck": True, "chest": True, "waist": False, "hip": True}
@@ -29,6 +32,17 @@ _WIDEST_BY_LEVEL = {"neck": True, "chest": True, "waist": False, "hip": True}
 
 def load_config() -> dict:
     return json.loads(_CONFIG_PATH.read_text())
+
+
+def _save_debug_overlay(view: str, accepted: list[tuple], config: dict) -> None:
+    if not config.get("debug_measurement") or not accepted:
+        return
+    DEBUG_DIR.mkdir(parents=True, exist_ok=True)
+    landmarks, mask, w, h = accepted[len(accepted) // 2]  # the median-ish frame
+    overlay = cv2.cvtColor(mask, cv2.COLOR_GRAY2BGR)
+    for lm in landmarks:
+        cv2.circle(overlay, (int(lm.x * w), int(lm.y * h)), 3, (0, 0, 255), -1)
+    cv2.imwrite(str(DEBUG_DIR / f"{view}_overlay.jpg"), overlay)
 
 
 def _per_frame_measurements(landmarks, mask, image_width_px: int, image_height_px: int, height_cm: float, config: dict) -> dict:
@@ -61,6 +75,9 @@ def run_measurement_pipeline(front_accepted: list[tuple], side_accepted: list[tu
         return {"state": "retake", "view": "front", "message": "Not enough stable frames captured -- please retake the front view."}
     if side_n < config["min_valid_frames"]:
         return {"state": "retake", "view": "side", "message": "Not enough stable frames captured -- please retake the side view."}
+
+    _save_debug_overlay("front", front_accepted, config)
+    _save_debug_overlay("side", side_accepted, config)
 
     factors = config["correction_factors"]
     combined: dict = {"height_cm": round(height_cm, 1)}
