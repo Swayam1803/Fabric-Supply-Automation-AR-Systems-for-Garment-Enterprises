@@ -67,6 +67,65 @@ def test_runs_the_pipeline_once_both_views_are_done():
     assert "state" in response or "chest_cm" in response  # retake or a real result, never a crash
 
 
+def test_handle_measurement_frame_cleans_the_mask_before_gating_and_storage(monkeypatch):
+    """Security-review finding: clean_mask() (threshold @0.5 + morphology +
+    largest-component, per the spec's mask-prep section) was defined and
+    unit-tested but never actually called anywhere in the production path
+    -- gating and geometry ran directly on the raw soft segmentation mask.
+    Confirmed independently: grep for clean_mask outside its own module
+    found zero call sites before this fix. This proves the fix wires it in
+    at the one choke point both the gate and the stored/aggregated mask
+    pass through.
+    """
+    IMG_W, IMG_H = 400, 1000
+    raw_mask = np.zeros((IMG_H, IMG_W), dtype=np.float32)
+    raw_mask[int(IMG_H * 0.10):int(IMG_H * 0.90), 150:250] = 0.9  # soft mask, well above the 0.5 threshold
+
+    good_landmarks = [Landmark(x=0.5, y=0.5, z=0.0, visibility=1.0) for _ in range(33)]
+    good_landmarks[0] = Landmark(x=0.5, y=0.08, z=0.0, visibility=1.0)  # nose
+    good_landmarks[11] = Landmark(x=0.40, y=0.20, z=0.0, visibility=1.0)  # left shoulder
+    good_landmarks[12] = Landmark(x=0.60, y=0.20, z=0.0, visibility=1.0)  # right shoulder
+    good_landmarks[23] = Landmark(x=0.45, y=0.50, z=0.0, visibility=1.0)  # left hip
+    good_landmarks[24] = Landmark(x=0.55, y=0.50, z=0.0, visibility=1.0)  # right hip
+    for i in (27, 28, 29, 30, 31, 32):
+        good_landmarks[i] = Landmark(x=0.5, y=0.90, z=0.0, visibility=1.0)
+
+    monkeypatch.setattr("backend.api.sizing.get_landmarks_and_mask_heavy", lambda frame: (good_landmarks, raw_mask))
+
+    session = MeasurementSession(front=ViewCapture("front", CONFIG), height_cm=175)
+    blank = np.zeros((IMG_H, IMG_W, 3), dtype=np.uint8)
+    _, encoded = cv2.imencode(".jpg", blank)
+
+    response = handle_measurement_frame(session, encoded.tobytes(), CONFIG)
+
+    assert response["accepted_count"] == 1
+    stored_mask = session.front.accepted[0][1]
+    assert stored_mask.dtype == np.uint8
+    assert set(np.unique(stored_mask).tolist()) <= {0, 255}  # cleaned binary, not the raw 0.9 soft values
+
+
+def test_ws_closes_the_connection_after_a_successful_result(monkeypatch):
+    """Security-review finding: once both views are done and the pipeline
+    succeeds, the route kept looping -- every further message re-ran the
+    full pipeline over all 60 accepted frames with no limit (a client
+    doesn't have to close just because it got its result). The route must
+    close the connection once it has sent a final result, the same way it
+    already does for a timeout."""
+    monkeypatch.setattr(
+        "backend.api.sizing.handle_measurement_frame",
+        lambda session, frame_bytes, config: {"chest_cm": 90.0, "waist_cm": 80.0, "hip_cm": 95.0},
+    )
+
+    client = TestClient(_measure_app())
+    with client.websocket_connect("/ws/measure?height_cm=175") as ws:
+        ws.send_text("aXJyZWxldmFudA==")  # irrelevant -- handle_measurement_frame is mocked
+        result = ws.receive_json()
+        assert result["chest_cm"] == 90.0
+
+        with pytest.raises(Exception):
+            ws.receive_json()  # server must have closed after the final result
+
+
 def test_ws_malformed_base64_message_gets_a_graceful_error_not_a_crash():
     """Security-review finding: base64.b64decode on a malformed message was
     unhandled, propagating a binascii.Error out of the WS route (reproduced:

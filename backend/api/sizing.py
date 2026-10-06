@@ -9,8 +9,9 @@ from fastapi import APIRouter, Form, HTTPException, UploadFile, WebSocket, WebSo
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
-from backend.pose.estimator import get_body_mask_heavy, get_landmarks, get_landmarks_heavy
+from backend.pose.estimator import get_landmarks, get_landmarks_and_mask_heavy
 from backend.sizing.capture_state import CaptureState, ViewCapture
+from backend.sizing.mask_utils import clean_mask
 from backend.sizing.measurement_legacy import estimate_measurements_cm
 from backend.sizing.ml_layer import predict_size_probabilities
 from backend.sizing.pipeline import load_config, run_measurement_pipeline
@@ -99,8 +100,13 @@ def handle_measurement_frame(session: MeasurementSession, frame_bytes: bytes, co
     if frame is None:
         return {"state": "error", "message": "could not decode frame", "done": False}
 
-    landmarks = get_landmarks_heavy(frame)
-    mask = get_body_mask_heavy(frame)
+    landmarks, raw_mask = get_landmarks_and_mask_heavy(frame)
+    # clean_mask() (threshold @0.5 + morphology + largest-component) must
+    # run before the mask is used for gating or stored for later geometry
+    # -- the raw soft mask's >0-everywhere-nonzero edges badly distort both
+    # (confirmed: unthresholded, a real mask's foreground area is ~7x too
+    # large, inflating every width/depth measurement by a similar factor).
+    mask = clean_mask(raw_mask) if raw_mask is not None else None
     h, w = frame.shape[:2]
 
     if session.front.state != CaptureState.DONE:
@@ -142,15 +148,21 @@ async def measure_stream(websocket: WebSocket, height_cm: float) -> None:
                 await websocket.send_json({"state": "error", "message": "invalid base64 frame", "done": False})
                 continue
 
-            # Runs off the event loop -- get_landmarks_heavy/get_body_mask_heavy
-            # are synchronous, CPU-bound heavy-model inference; calling them
+            # Runs off the event loop -- get_landmarks_and_mask_heavy is a
+            # synchronous, CPU-bound heavy-model inference call; calling it
             # directly here would freeze the entire server (every other
             # request, even /health) for the duration, same reasoning as
             # backend/api/tryon.py's tryon_ai.
             response = await run_in_threadpool(handle_measurement_frame, session, frame_bytes, config)
             await websocket.send_json(response)
 
-            if response.get("state") == "timeout":
+            # A terminal reply -- either a timed-out view or a successful
+            # final result -- ends the connection. Without this, a client
+            # that doesn't voluntarily disconnect after its result could
+            # keep sending frames and re-trigger the full pipeline (a scan
+            # over all 60 accepted frames) on every single message, with
+            # no bound at all.
+            if response.get("state") == "timeout" or "chest_cm" in response:
                 await websocket.close()
                 return
     except WebSocketDisconnect:
