@@ -3,6 +3,11 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- Keeps relative asset paths (src/ui/styles.css, src/ui/app.js) resolving
+     correctly no matter which client route (/login, /tryon, ...) the
+     browser's address bar shows -- see frontend/serve.py for the server side
+     of this SPA-routing setup. -->
+<base href="/" />
 <title>Atelier — AR Fitting</title>
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -19,14 +24,102 @@
       <span class="step" data-step="ar">2&nbsp;&nbsp;Try On</span>
       <span class="step" data-step="result">3&nbsp;&nbsp;Result</span>
     </nav>
+    <button id="logout-btn" class="btn btn--secondary" hidden>Log out</button>
   </div>
 </header>
 
-<section id="screen-gallery" class="screen">
+<section id="screen-login" class="screen" hidden>
+  <div class="container container--narrow">
+    <h1>Sign in</h1>
+    <p class="subtitle">Log in to try on garments and save your fittings.</p>
+    <form id="login-form">
+      <label for="login-email">Email</label>
+      <input id="login-email" type="email" required autocomplete="email" />
+      <label for="login-password">Password</label>
+      <input id="login-password" type="password" required autocomplete="current-password" />
+      <button type="submit" class="btn">Sign in</button>
+    </form>
+    <div id="login-error" class="form-error"></div>
+    <p class="form-switch">Don't have an account? <a href="/register" data-link>Register</a></p>
+  </div>
+</section>
+
+<section id="screen-register" class="screen" hidden>
+  <div class="container container--narrow">
+    <h1>Create an account</h1>
+    <p class="subtitle">Register to start trying on garments.</p>
+    <form id="register-form">
+      <label for="register-name">Name</label>
+      <input id="register-name" type="text" required autocomplete="name" />
+      <label for="register-email">Email</label>
+      <input id="register-email" type="email" required autocomplete="email" />
+      <label for="register-password">Password</label>
+      <input id="register-password" type="password" required minlength="8" autocomplete="new-password" />
+      <label for="register-confirm">Confirm password</label>
+      <input id="register-confirm" type="password" required minlength="8" autocomplete="new-password" />
+      <button type="submit" class="btn">Register</button>
+    </form>
+    <div id="register-error" class="form-error"></div>
+    <p class="form-switch">Already have an account? <a href="/login" data-link>Login</a></p>
+  </div>
+</section>
+
+<section id="screen-admin" class="screen" hidden>
+  <div class="container">
+    <h1>Admin dashboard</h1>
+    <p class="subtitle">Registered users.</p>
+    <div id="admin-stats" class="admin-stats"></div>
+    <table class="admin-table">
+      <thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Joined</th></tr></thead>
+      <tbody id="admin-users-body"></tbody>
+    </table>
+    <div id="admin-error" class="form-error"></div>
+  </div>
+</section>
+
+<section id="screen-gallery" class="screen" hidden>
   <div class="container">
     <h1>Choose a garment</h1>
     <p class="subtitle">Pick a piece to try on with your camera.</p>
     <div id="garment-grid" class="garment-grid"></div>
+    <p class="form-switch"><a href="/measure" data-link>Measure my body →</a></p>
+  </div>
+</section>
+
+<section id="screen-measure" class="screen" hidden>
+  <div class="container container--narrow">
+    <h1>Measure your body</h1>
+    <p class="subtitle">Front view, then side view. Stand so your whole body is visible.</p>
+
+    <div id="measure-setup">
+      <form id="measure-height-form">
+        <label for="measure-height-input">Your height (cm)</label>
+        <input id="measure-height-input" type="number" min="100" max="230" step="0.1" required />
+        <button type="submit" class="btn">Start</button>
+      </form>
+    </div>
+
+    <div id="measure-capture" hidden>
+      <video id="measure-webcam" autoplay playsinline muted hidden></video>
+      <div id="measure-guidance" class="size-output"></div>
+      <p id="measure-progress" class="subtitle"></p>
+    </div>
+
+    <div id="measure-result" hidden>
+      <h2>Your measurements</h2>
+      <div id="measure-result-output" class="size-output"></div>
+      <label for="measure-fabric-type">Fabric type (optional)</label>
+      <select id="measure-fabric-type">
+        <option value="">-- none --</option>
+        <option value="stretch">Stretch</option>
+        <option value="cotton">Cotton</option>
+        <option value="denim">Denim</option>
+      </select>
+      <button id="measure-save-btn" class="btn">Save to profile</button>
+      <div id="measure-save-status" class="form-error"></div>
+    </div>
+
+    <div id="measure-error" class="form-error"></div>
   </div>
 </section>
 
