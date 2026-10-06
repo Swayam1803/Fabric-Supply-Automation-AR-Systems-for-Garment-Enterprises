@@ -27,6 +27,7 @@ class CaptureState(Enum):
     HOLD_POSE = "hold_pose"
     CAPTURING = "capturing"
     DONE = "done"
+    TIMEOUT = "timeout"
 
 
 @dataclass
@@ -115,6 +116,7 @@ class ViewCapture:
     state: CaptureState = CaptureState.WAITING_FOR_BODY
     accepted: list[tuple] = field(default_factory=list)
     _recent_positions: list[tuple[float, float]] = field(default_factory=list)
+    _attempts: int = 0
 
     def shoulder_width_px(self) -> float:
         """Median shoulder-width (px) across this view's accepted frames --
@@ -125,6 +127,12 @@ class ViewCapture:
     def submit_frame(self, landmarks, mask, image_width_px: int, image_height_px: int) -> dict:
         if self.state == CaptureState.DONE:
             return self._status("This view is already complete.")
+
+        self._attempts += 1
+        max_attempts = self.config.get("max_attempts_per_view")
+        if max_attempts and self._attempts >= max_attempts:
+            self.state = CaptureState.TIMEOUT
+            return self._status("Too many attempts without completing this view -- please reconnect and try again.")
 
         gate = _check_gates(
             landmarks, mask, self.view, image_width_px, image_height_px,

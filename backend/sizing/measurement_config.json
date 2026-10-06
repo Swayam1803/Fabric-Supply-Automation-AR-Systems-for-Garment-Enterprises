@@ -11,6 +11,7 @@
   "stillness_window": 10,
   "stillness_threshold_px": 6.0,
   "arm_touching_width_ratio": 1.6,
+  "max_attempts_per_view": 600,
   "height_cm_min": 100,
   "height_cm_max": 230,
   "debug_measurement": false,

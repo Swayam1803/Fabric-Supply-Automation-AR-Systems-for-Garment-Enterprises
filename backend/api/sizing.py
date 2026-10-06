@@ -1,10 +1,12 @@
 import base64
+import binascii
 import logging
 from dataclasses import dataclass
 
 import cv2
 import numpy as np
 from fastapi import APIRouter, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from backend.pose.estimator import get_body_mask_heavy, get_landmarks, get_landmarks_heavy
@@ -134,7 +136,22 @@ async def measure_stream(websocket: WebSocket, height_cm: float) -> None:
     try:
         while True:
             message = await websocket.receive_text()
-            response = handle_measurement_frame(session, base64.b64decode(message), config)
+            try:
+                frame_bytes = base64.b64decode(message)
+            except (binascii.Error, ValueError):
+                await websocket.send_json({"state": "error", "message": "invalid base64 frame", "done": False})
+                continue
+
+            # Runs off the event loop -- get_landmarks_heavy/get_body_mask_heavy
+            # are synchronous, CPU-bound heavy-model inference; calling them
+            # directly here would freeze the entire server (every other
+            # request, even /health) for the duration, same reasoning as
+            # backend/api/tryon.py's tryon_ai.
+            response = await run_in_threadpool(handle_measurement_frame, session, frame_bytes, config)
             await websocket.send_json(response)
+
+            if response.get("state") == "timeout":
+                await websocket.close()
+                return
     except WebSocketDisconnect:
         logger.info("Client disconnected from /ws/measure")

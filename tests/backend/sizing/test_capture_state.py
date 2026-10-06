@@ -83,3 +83,17 @@ def test_side_view_rejects_a_frontal_pose_as_not_in_profile():
 
     assert status["state"] == CaptureState.HOLD_POSE.value
     assert status["accepted_count"] == 0
+
+
+def test_times_out_after_too_many_failed_attempts():
+    """A connection that never produces a gate-passing frame must not be
+    allowed to keep triggering heavy-model inference forever -- caps total
+    attempts (accepted or not) at a config-bounded limit."""
+    config = {**CONFIG, "max_attempts_per_view": 5}
+    view = ViewCapture("front", config)
+
+    status = None
+    for _ in range(5):
+        status = view.submit_frame([], None, IMG_W, IMG_H)  # never passes the gate
+
+    assert status["state"] == CaptureState.TIMEOUT.value
