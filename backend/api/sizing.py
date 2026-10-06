@@ -4,7 +4,7 @@ from fastapi import APIRouter, Form, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from backend.pose.estimator import get_landmarks
-from backend.sizing.measurements import estimate_measurements_cm
+from backend.sizing.measurement_legacy import estimate_measurements_cm
 from backend.sizing.ml_layer import predict_size_probabilities
 from backend.sizing.rules import recommend_size_rule_based
 

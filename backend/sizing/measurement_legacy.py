@@ -1,4 +1,8 @@
-"""Convert raw pose landmarks into approximate real-world cm body measurements.
+"""LEGACY single-photo estimate -- superseded by backend/sizing/pipeline.py's
+dual-view pipeline, kept unmodified so the existing /recommend-size-from-image
+endpoint and its tests keep working exactly as before.
+
+Convert raw pose landmarks into approximate real-world cm body measurements.
 
 No depth sensor or reference object is available (project constraint: single
 webcam, no extra hardware), so the only free calibration option is a

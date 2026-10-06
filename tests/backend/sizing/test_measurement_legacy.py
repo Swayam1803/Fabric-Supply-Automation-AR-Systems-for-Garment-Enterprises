@@ -2,7 +2,7 @@ import cv2
 import pytest
 
 from backend.pose.estimator import Landmark, get_landmarks
-from backend.sizing.measurements import estimate_measurements_cm
+from backend.sizing.measurement_legacy import estimate_measurements_cm
 
 FIXTURE_PATH = "tests/fixtures/sample_person.jpg"
 
