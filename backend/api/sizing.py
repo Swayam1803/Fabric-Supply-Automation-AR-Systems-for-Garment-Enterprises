@@ -1,13 +1,20 @@
+import base64
+import logging
+from dataclasses import dataclass
+
 import cv2
 import numpy as np
-from fastapi import APIRouter, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel
 
-from backend.pose.estimator import get_landmarks
+from backend.pose.estimator import get_body_mask_heavy, get_landmarks, get_landmarks_heavy
+from backend.sizing.capture_state import CaptureState, ViewCapture
 from backend.sizing.measurement_legacy import estimate_measurements_cm
 from backend.sizing.ml_layer import predict_size_probabilities
+from backend.sizing.pipeline import load_config, run_measurement_pipeline
 from backend.sizing.rules import recommend_size_rule_based
 
+logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
@@ -37,7 +44,7 @@ def recommend_size(request: SizeRequest) -> dict:
 async def recommend_size_from_image(file: UploadFile, height_cm: float = Form(...), fabric_type: str | None = Form(None)) -> dict:
     """Estimates measurements from a photo + your entered height, then recommends a size.
 
-    Approximate, not a tape measurement -- see backend/sizing/measurements.py
+    Approximate, not a tape measurement -- see backend/sizing/measurement_legacy.py
     and docs/phase-logs/phase5-plan.md for the documented error sources.
     """
     image_bytes = await file.read()
@@ -54,3 +61,80 @@ async def recommend_size_from_image(file: UploadFile, height_cm: float = Form(..
 
     result = _recommend(measurements["chest_cm"], measurements["waist_cm"], measurements["hip_cm"], fabric_type)
     return {**result, "estimated_measurements_cm": measurements}
+
+
+@dataclass
+class MeasurementSession:
+    front: ViewCapture
+    height_cm: float
+    side: ViewCapture | None = None
+
+
+def validate_height_cm(height_cm: float, config: dict) -> str | None:
+    """Returns a human-readable error if `height_cm` is outside the
+    configured valid range, or None if it's fine."""
+    low, high = config["height_cm_min"], config["height_cm_max"]
+    if not (low <= height_cm <= high):
+        return f"height_cm must be between {low} and {high}"
+    return None
+
+
+def handle_measurement_frame(session: MeasurementSession, frame_bytes: bytes, config: dict) -> dict:
+    """Routes one incoming WS frame to whichever view isn't done yet, or --
+    once both are done -- runs the pipeline and returns the final result
+    (resetting whichever view the pipeline asks to be retaken).
+    """
+    if session.front.state == CaptureState.DONE and session.side is not None and session.side.state == CaptureState.DONE:
+        result = run_measurement_pipeline(session.front.accepted, session.side.accepted, session.height_cm, config)
+        if result.get("state") == "retake":
+            if result["view"] in ("front", "front_or_side"):
+                session.front = ViewCapture("front", config)
+            if result["view"] in ("side", "front_or_side"):
+                session.side = None
+        return result
+
+    frame = cv2.imdecode(np.frombuffer(frame_bytes, dtype=np.uint8), cv2.IMREAD_COLOR)
+    if frame is None:
+        return {"state": "error", "message": "could not decode frame", "done": False}
+
+    landmarks = get_landmarks_heavy(frame)
+    mask = get_body_mask_heavy(frame)
+    h, w = frame.shape[:2]
+
+    if session.front.state != CaptureState.DONE:
+        status = session.front.submit_frame(landmarks, mask, w, h)
+        status["view"] = "front"
+        return status
+
+    if session.side is None:
+        session.side = ViewCapture("side", config, reference_shoulder_width_px=session.front.shoulder_width_px())
+
+    status = session.side.submit_frame(landmarks, mask, w, h)
+    status["view"] = "side"
+    return status
+
+
+@router.websocket("/ws/measure")
+async def measure_stream(websocket: WebSocket, height_cm: float) -> None:
+    """Receives one base64-JPEG frame per message (same protocol as
+    /ws/tryon), gates it through the front-then-side capture state machine,
+    and replies with capture-status JSON until both views are done, then
+    replies with the final measurement result (or a retake request).
+    """
+    config = load_config()
+    height_error = validate_height_cm(height_cm, config)
+    if height_error is not None:
+        await websocket.accept()
+        await websocket.send_json({"state": "error", "message": height_error})
+        await websocket.close()
+        return
+
+    await websocket.accept()
+    session = MeasurementSession(front=ViewCapture("front", config), height_cm=height_cm)
+    try:
+        while True:
+            message = await websocket.receive_text()
+            response = handle_measurement_frame(session, base64.b64decode(message), config)
+            await websocket.send_json(response)
+    except WebSocketDisconnect:
+        logger.info("Client disconnected from /ws/measure")
