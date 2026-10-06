@@ -5,16 +5,21 @@
 `04_WORKFLOW_RULES.md` §1 and §4 before touching anything below.
 
 ## Current status
-- **Active phase:** Phase 9 — Authentication, Roles & Routing
-- **Status:** in progress, plan written (`docs/phase-logs/phase9-plan.md`),
-  implementation starting. Phase 7's own two exit criteria (full flow in
-  browser, mobile viewport check) remain unchecked — Phase 9 was opened
-  alongside it at the user's explicit request rather than waiting, since it
-  wraps auth/routing around the existing flow without touching Phase 7's
-  own scope. Note: `backend/tryon/ai_tryon.py` (CatVTON) exists in the
-  working tree despite the 2026-09-03 entry below saying it was rejected —
-  a later, undocumented session evidently built it anyway; flagged here so
-  this file stops contradicting the actual code.
+- **Active phase:** Phase 9 — Authentication, Roles & Routing (resumed
+  2026-10-07, after the Phase 5 measurement rebuild below closed out).
+- **Status:** in progress. Original Phase 9 status, preserved from before
+  the Phase 5 detour: backend (user schema, admin seeding, role enforcement)
+  and frontend (routing, login/register/admin UI, webcam-leak fix) are
+  built and verified against live Atlas / real HTTP / real curl — see
+  session log below. Still open: an actual browser+webcam walkthrough
+  (this environment has no GUI) to confirm the Back-button and stale-state
+  fixes visually, before the last two Phase 9 exit criteria are checked
+  off. Phase 7's own two exit criteria (full flow in browser, mobile
+  viewport check) also remain unchecked — Phase 9 was opened alongside it
+  at the user's explicit request. Note: `backend/tryon/ai_tryon.py`
+  (CatVTON) exists in the working tree despite the 2026-09-03 entry below
+  saying it was rejected — a later, undocumented session evidently built it
+  anyway; flagged here so this file stops contradicting the actual code.
 
 ## Phase checklist
 
@@ -39,6 +44,15 @@
 ### Phase 5 — Size Recommendation Engine
 - [x] Rule-based baseline verified
 - [x] ML layer training data source documented
+- **Reopened 2026-10-06** — additional exit criteria for the dual-view
+  measurement rebuild (see `docs/phase-logs/phase5-plan.md` addendum):
+- [ ] Dual-view (front+side) pipeline produces measurements within a
+  documented, calibration-tracked error margin of tape-measured ground
+  truth for at least one real person (**not yet** — needs a live human with
+  a tape measure + a real `calibrate_measurements.py` run; see session log)
+- [x] Legacy single-photo path (`measurement_legacy.py`) still passes all
+  its original tests, proving no regression
+- [x] `git diff --stat` confirms zero `backend/db/` files touched
 
 ### Phase 6 — Database & User Profiles
 - [x] Persistence verified (create/save/logout/login)
@@ -54,13 +68,238 @@
 - [ ] README + contribution table complete
 
 ### Phase 9 — Authentication, Roles & Routing
-- [ ] Register → login → homepage works end-to-end against live Atlas, password confirmed hashed
-- [ ] Non-admin blocked from `/admin` (backend-enforced, not just hidden), admin can view the user list
+- [x] Register → login → homepage works end-to-end against live Atlas, password confirmed hashed
+- [x] Non-admin blocked from `/admin` (backend-enforced, not just hidden), admin can view the user list
 - [ ] Browser Back/Forward correctly step through login → home → tryon → result instead of leaving the site
 - [ ] Selecting a second garment after going Back does not leak a duplicate WebSocket/webcam stream
 
 ## Session log
 _(Append one entry per session — newest at top)_
+
+### 2026-10-06/07 — Phase 5 reopened: dual-view measurement rebuild
+
+- **User-reported problem:** the Phase 5 single-photo measurement estimate
+  (`estimate_measurements_cm()`) was confirmed inaccurate — wrong heights,
+  too-small waists, and no real depth concept at all (every circumference
+  was just `width_cm × 2.5`, a flat constant). User supplied a detailed
+  spec for a real-time, dual-view (front+side) MediaPipe-segmentation +
+  OpenCV-geometry rebuild. Brainstormed, designed, and planned before any
+  code (see `docs/phase-logs/phase5-plan.md`'s 2026-10-06 addendum + the
+  15-task implementation plan appended after it) — Phase 5 formally
+  reopened with the user's explicit approval, since Phase 9 was the active
+  phase and this targets an already-shipped, checked-off module.
+- **Did** (all 15 plan tasks, executed inline/native with TDD throughout —
+  every step's failing test watched RED before the matching implementation,
+  then GREEN; see the plan file's "Implementation Plan" section and its
+  SDD ledger at `.superpowers/sdd/phase5-plan/progress.md` for the full
+  per-task record):
+  - `backend/sizing/measurement_legacy.py` — the old single-photo
+    estimator, moved verbatim (renamed from `measurements.py`); the
+    existing `/recommend-size-from-image` endpoint is untouched and still
+    passes its original 3 tests unmodified.
+  - `backend/sizing/measurement_config.json` — every threshold/ratio/
+    factor/range in one file, nothing hardcoded.
+  - `backend/sizing/{mask_utils,scale,geometry,aggregate,validate,
+    capture_state,pipeline}.py` — segmentation-mask cleanup + largest-
+    component + row scanning; top-of-head-to-heel pixel scale; torso-
+    ratio "levels" (neck/chest/waist/hip) with mask width/depth scanning
+    and Ramanujan ellipse circumference; median+MAD outlier-removal
+    aggregation across 30 frames/view; plausibility validation; a
+    front-then-side capture gating state machine (visibility, distance,
+    centering, pose/arms-away/profile, stillness checks); and the
+    orchestrating `run_measurement_pipeline()` entry point, schema-
+    compatible with the legacy output `{chest_cm, waist_cm, hip_cm}` plus
+    extras (neck/shoulder/sleeve/torso/inseam/height) that never reach the
+    DB layer.
+  - `backend/pose/estimator.py` — a second, isolated heavy-model
+    `PoseLandmarker` (`get_landmarks_heavy`/`get_body_mask_heavy`) for
+    measurement capture; the existing lite-model path AR try-on depends on
+    is byte-for-byte unchanged (regression-tested directly).
+  - `backend/api/sizing.py` — new `WS /ws/measure`, reusing `/ws/tryon`'s
+    exact base64-JPEG-per-message protocol; no new dependency.
+  - `ml/training/calibrate_measurements.py` — offline tape-measurement
+    vs. predicted error/calibration tool (MAE, mean/% error, least-squares
+    correction-factor fitting), writes back into `measurement_config.json`
+    only after an interactive y/N confirmation.
+  - `frontend/src/ui/measurementCapture.js` + `app.js`/`index.html`/
+    `client.js` wiring — a new `/measure` screen (height input → front
+    capture with on-screen + voice guidance → side capture → result →
+    "Save to profile", which posts only `{chest_cm, waist_cm, hip_cm,
+    fabric_type}` to the existing, unmodified
+    `POST /users/{user_id}/measurements`).
+  - **Mid-plan, an automated background security review** flagged 4 real
+    issues on the `/ws/measure` commit: the heavy-model inference ran
+    synchronously inside the async WS loop (would freeze the whole server
+    per frame — fixed with `run_in_threadpool`, matching the existing
+    `tryon_ai` precedent); a malformed base64 message raised an unhandled
+    `binascii.Error` out of the route (reproduced directly, then fixed with
+    a try/except); a connection could be held open forever forcing
+    unbounded heavy-model inference (fixed with a new
+    `max_attempts_per_view` cap + a `CaptureState.TIMEOUT` that now closes
+    the socket); and a missing height-range check on the *legacy* HTTP
+    endpoint, which was correctly left alone since the user's hard
+    constraint requires that endpoint to stay byte-for-byte unchanged.
+  - Several plan-authoring defects were caught and fixed via direct
+    numeric verification before trusting them (not blind transcription):
+    an inclusive-pixel-range off-by-one in the mask width-scan formula
+    (`run[1]-run[0]` → `+1`), two hand-picked test expected-values that
+    were themselves arithmetic errors (median-of-even-list miscalculated
+    by the plan author), a sign-convention contradiction between a
+    docstring and its own test, and a synthetic test fixture (uniform-
+    width rectangle mask) that made the neck measurement pick up full
+    torso width — all recorded with their reasoning in the SDD ledger.
+- **Verified:** `pytest tests/` passes **111/111** (108 new + 3 pre-
+  existing-file renames unaffected), including every DB test, users test,
+  tryon test, and the legacy measurement test, all unchanged in outcome.
+  `git diff --stat` against the session-start commit confirms **zero**
+  files under `backend/db/` were touched anywhere in this work. The new
+  `/ws/measure` route was driven end-to-end over a **real socket** (not
+  ASGI-internal `TestClient`) with a real `websockets` client and the
+  project's real pose model — confirmed real heavy-model inference, real
+  base64 decode, and the gating state machine all work without crashing
+  across 35 real round-trips (full `uvicorn backend.main:app` boot wasn't
+  possible in this sandbox — its startup hook reaches MongoDB Atlas, which
+  this sandbox can't reach, confirmed in isolation; `/ws/measure` itself
+  has no DB dependency, so a minimal scratch app mounting the same
+  unmodified router was used instead, same class of environment
+  limitation as this project's existing "no webcam/GUI here" notes).
+- **Open/blocked — not verified by me:** the dual-view pipeline's real-
+  world accuracy against an actual tape measurement is **not yet
+  established** — needs a human with a webcam, a tape measure, and network
+  access to Atlas to walk the live `/measure` screen (voice guidance
+  audible, front/side capture completing, a real result, "Save to
+  profile" round-tripping) and then run `ml.training.calibrate_measurements`
+  against real tape data to produce honest error numbers before this is
+  trusted beyond "the mechanics work." The corresponding Phase 5 exit
+  criterion is left unchecked above until that happens. Active phase
+  flipped back to Phase 9 below.
+
+### 2026-09-10 — AI try-on bugfix (half-sleeve garment rendering as sleeveless)
+- **User-reported bug, with photo evidence:** selected a half-sleeve garment
+  ("classic tee") for the CatVTON-based AI try-on, but the generated result
+  only replaced the area of the original sleeveless shirt the person was
+  wearing — no sleeve appeared on the arms.
+- Root-caused (systematic-debugging, not a guess-fix) before touching code:
+  wrote a standalone diagnostic script (not committed — scratchpad only)
+  that calls `_torso_mask()` directly against the existing
+  `tests/fixtures/sample_person.jpg` fixture and prints the mask's actual
+  per-row pixel x-extent, without running CatVTON's slow pipeline. Confirmed
+  numerically: the mask was 145px wide at shoulder height but only 74px by
+  mid-torso — the torso band (shoulder-x ± a small margin, shoulder-y to
+  hip-y) is intersected with the real body silhouette (`get_body_mask`),
+  and in a normal pose that intersection narrows back down to roughly the
+  torso's own width well before reaching the elbow. The old code had no
+  region at all explicitly reaching down either arm to compensate, so
+  whatever a full-length sleeve would need to cover on the arm mostly fell
+  outside the mask and stayed as original (unmasked) pixels — i.e. the
+  original sleeveless shirt/bare arm, exactly matching the reported symptom.
+  Verified this against a second synthetic "arms hanging at sides" pose
+  (matching the user's actual photo, unlike the fixture's atypical
+  sideways-arm pose) — same narrowing confirmed before the fix.
+- Fix: `backend/tryon/ai_tryon.py`'s `_torso_mask()` now draws a thick line
+  from each shoulder landmark partway toward the matching elbow landmark
+  (MediaPipe indices 13/14, already available from the existing 33-point
+  pose output — no new landmark data needed) onto the band before
+  intersecting with the silhouette, giving the mask an explicit arm-shaped
+  region instead of relying on the torso rectangle's margin alone.
+  `# ponytail:`-flagged: the sleeve length/thickness fractions are a
+  heuristic, same class of guess as the pre-existing x_margin; upgrade path
+  is real fit-photo measurements if this ever needs more precision.
+- Verified: re-ran the diagnostic script after the fix — mask width at
+  shoulder height grew from 145px to 223px, and the synthetic arms-at-sides
+  check confirmed the mask now stays ~195-200px wide all the way down to
+  elbow height (previously narrowed to torso-width partway down). Added
+  `test_torso_mask_covers_upper_arms_for_a_half_sleeve` (synthetic
+  landmarks, asserts the mask covers the elbow x-position at mid-arm
+  height) to `tests/backend/tryon/test_ai_tryon.py` as a regression test.
+  `pytest tests/` passes (62/62).
+- Open/blocked: **Not verified end-to-end** — confirming the actual
+  generated garment image now visibly has a half-sleeve requires running
+  CatVTON's full pipeline (~15-18 min/image on this CPU, per the Phase 7
+  feasibility investigation), which wasn't run this session. The mask
+  geometry fix is evidence-based and tested in isolation, but the user
+  should re-run the AI try-on on the same photo/garment and confirm the
+  rendered result now shows a sleeve before this is considered fully closed.
+
+### 2026-09-09 — Phase 9 (Authentication, Roles & Routing)
+- Did: Extended `backend/db/users.py`'s existing user model (no new
+  collection) with `name`, `role` (default `"user"`), `created_at`; added
+  `get_user_by_id`/`list_users`/`ensure_admin_seeded` (idempotent, seeds one
+  admin from new `ADMIN_EMAIL`/`ADMIN_PASSWORD` env vars, no-ops if
+  unconfigured — called from a new FastAPI startup hook in `backend/main.py`).
+  `backend/api/users.py`: `register` now validates name/email
+  format/password length (≥8 chars, stdlib `re`, no new dependency)/
+  password-confirmation match via Pydantic v2 validators, all server-side —
+  role is never accepted from the client. Refactored the existing bearer-
+  token check into a shared `_authenticated_user_id()` helper so the
+  existing `require_user` (path-scoped) and new `require_admin` (re-fetches
+  role from Mongo by the token's user_id, never trusts a client-supplied
+  role) share one code path instead of duplicating token verification. New
+  `GET /admin/users` (admin-only) returns `id/name/email/role/created_at`,
+  explicitly excluding `password_hash`.
+  Frontend: root-caused the browser-Back-leaves-the-site bug (confirmed by
+  reading `app.js` — screens were toggled via `.hidden` with zero calls to
+  `history.pushState` anywhere in the codebase, so the app never occupied
+  more than one browser-history entry). Added `frontend/src/ui/router.js`
+  (stdlib `pushState`/`popstate`, no dependency) mapping real paths
+  (`/login`, `/register`, `/home`, `/tryon`, `/result`, `/admin`) onto the
+  existing `showScreen()` function rather than replacing it. Added
+  `frontend/src/ui/auth.js` (`localStorage`-backed session) and three new
+  screens in `index.html` (login/register/admin), styled to match the
+  existing "editorial dark" theme — no new CSS framework.
+  `frontend/serve.py` (new): stdlib `http.server` subclass with SPA
+  fallback (serves `index.html` for any path with no matching file), since
+  `python -m http.server` 404s on a refresh at `/login` etc.
+  **Real bug found and fixed while reading `viewer.js` for this work** (not
+  hypothetical — confirmed by reading the code): `startTryOn()` opened a new
+  WebSocket + `setInterval` + webcam stream without ever closing the
+  previous ones, so re-selecting a garment leaked a duplicate connection.
+  Added `stopTryOn()`, called defensively at the top of `startTryOn()` and
+  automatically whenever `showScreen()` enters any screen outside the
+  `{ar, result}` pair (the AR and result screens deliberately keep sharing
+  one live feed — `captureFrameBlob()` on the result screen reuses it, so
+  cleanup must NOT fire between those two, only when actually leaving the
+  try-on flow).
+  Corrected this file's own stale claim (below) that CatVTON was rejected —
+  `backend/tryon/ai_tryon.py` shows it was built in a later, undocumented
+  session; left untouched per this phase's scope.
+- Verified: `pytest tests/` passes (61/61 — extended `tests/backend/db/
+  test_users.py` and `tests/backend/api/test_users.py` for name/role/
+  created_at, `require_admin` 403-for-user/200-for-admin, register
+  validation rejections, and that register/login responses never leak
+  `password_hash`). **Real, live verification against Atlas, not just
+  `TestClient`:** booted `uvicorn backend.main:app` for real and drove
+  register → duplicate-register (409) → wrong-password login (401) →
+  correct login (200, returns `role`) → normal user hits `/admin/users`
+  (403) → admin login → admin hits `/admin/users` (200, full user list,
+  `password_hash` absent) all over real HTTP. Read the new user's raw
+  Mongo document directly — `password_hash` confirmed not equal to the
+  plaintext password, straight off the live cluster, not mocked. The admin
+  user list response also incidentally proved backward-compatibility: an
+  old pre-Phase-9 user document (no `name`/`role`/`created_at` fields)
+  came back with sane defaults (`name: ""`, `role: "user"`) instead of
+  crashing the endpoint.
+  Also booted `frontend/serve.py` for real and curled it: `/` (real file)
+  → 200, `/login` and `/tryon` (no matching file, SPA fallback) → 200 with
+  the actual login/register markup in the body (not a blank 200), a real
+  static asset (`/src/ui/styles.css`) → 200 with the correct content-type.
+  **Bug found and fixed during this verification, not assumed working:**
+  `http.server.test()`'s default bind picked an IPv6-only socket on this
+  machine, so the server showed as LISTENING but refused IPv4
+  `127.0.0.1` connections — fixed by passing `bind="127.0.0.1"` explicitly,
+  matching how the backend already binds.
+- Open/blocked: **Not verified by me** — this environment has no
+  browser/GUI/webcam (same limitation as Phases 2/3/7), so the actual
+  browser-Back-button behavior and the webcam-leak fix haven't been driven
+  through a real browser yet, only code-reviewed and reasoned through. Both
+  Phase 9 exit criteria below need a human walkthrough (Chrome/Edge, real
+  webcam) covering: fresh visit → login gate; register → login → home;
+  select a garment → try-on → browser Back → home → select a different
+  garment → confirm (via DevTools Network tab) no duplicate WebSocket;
+  refresh on a protected route stays logged in; logout then Back can't
+  reach a protected screen; typing `/admin` as a normal user redirects
+  away. Screenshots should be saved to `docs/phase-logs/` per the existing
+  convention once done.
 
 ### 2026-09-09 — Phase 7 addendum (3rd garment + real gallery thumbnails)
 - **User asked for more garment options, and to actually see photos when
