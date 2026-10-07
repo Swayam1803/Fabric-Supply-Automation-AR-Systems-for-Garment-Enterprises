@@ -112,6 +112,27 @@ def test_side_view_accepts_a_frame_where_only_the_near_side_landmarks_are_visibl
     assert status["accepted_count"] == 1
 
 
+def test_side_view_accepts_a_frame_with_low_visibility_feet_on_both_sides():
+    """Real-world bug report (with backend logs from the actual user):
+    nose/shoulder/hip were consistently ~0.93-1.0 visible on BOTH sides,
+    but ankle/heel/foot-index were consistently low (0.02-0.36) on BOTH
+    sides simultaneously -- not a left-vs-right occlusion pattern at all,
+    just MediaPipe genuinely struggling to confidently place small,
+    distant foot landmarks in a side pose. None of chest/waist/hip/neck/
+    shoulder/sleeve need foot landmarks, and the mask-based distance gate
+    already verifies the whole body is framed -- requiring confident
+    ankle/heel/foot-index visibility was an unnecessary, too-strict bar."""
+    front_shoulder_width_px = abs(0.60 - 0.40) * IMG_W
+    landmarks = _profile_landmarks(low_visibility_side="right")
+    for i in (27, 28, 29, 30, 31, 32):  # ankles/heels/foot-index, both sides
+        landmarks[i] = Landmark(x=landmarks[i].x, y=landmarks[i].y, z=0.0, visibility=0.1)
+    view = ViewCapture("side", CONFIG, reference_shoulder_width_px=front_shoulder_width_px)
+
+    status = view.submit_frame(landmarks, _good_mask(), IMG_W, IMG_H)
+
+    assert status["accepted_count"] == 1
+
+
 def test_side_view_rejects_a_frontal_pose_as_not_in_profile():
     front_shoulder_width_px = abs(0.60 - 0.40) * IMG_W  # matches _good_landmarks()
     view = ViewCapture("side", CONFIG, reference_shoulder_width_px=front_shoulder_width_px)

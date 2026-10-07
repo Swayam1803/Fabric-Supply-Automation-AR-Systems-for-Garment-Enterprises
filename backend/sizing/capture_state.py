@@ -23,13 +23,23 @@ REQUIRED_LANDMARKS = (
     LEFT_ANKLE, RIGHT_ANKLE, LEFT_HEEL, RIGHT_HEEL, LEFT_FOOT_INDEX, RIGHT_FOOT_INDEX,
 )
 # A genuine side-profile pose occludes one whole side of the body -- the
-# far shoulder/hip/ankle/heel/foot sit behind the near side, and MediaPipe
-# correctly reports low visibility for them. Requiring every landmark in
+# far shoulder/hip sit behind the near side, and MediaPipe correctly
+# reports low visibility for them. Requiring every landmark in
 # REQUIRED_LANDMARKS (both sides) made a real side pose impossible to ever
-# pass. The side view only needs one side's landmarks (plus the nose) to
-# be visible -- whichever side is actually facing the camera.
-LEFT_SIDE_LANDMARKS = (NOSE, LEFT_SHOULDER, LEFT_HIP, LEFT_ANKLE, LEFT_HEEL, LEFT_FOOT_INDEX)
-RIGHT_SIDE_LANDMARKS = (NOSE, RIGHT_SHOULDER, RIGHT_HIP, RIGHT_ANKLE, RIGHT_HEEL, RIGHT_FOOT_INDEX)
+# pass. The side view only needs one side's torso landmarks (plus the
+# nose) to be visible -- whichever side is actually facing the camera.
+#
+# Ankle/heel/foot-index are deliberately NOT required here, unlike the
+# front view: real backend logs from a user-reported bug showed these
+# consistently low (0.02-0.36) on BOTH sides simultaneously in a side
+# pose -- not a left-vs-right occlusion pattern, just MediaPipe genuinely
+# struggling to confidently place small, distant foot landmarks from that
+# angle. None of chest/waist/hip/neck/shoulder/sleeve need them, and the
+# mask-based distance gate (body_height_ratio, below) already verifies
+# the whole body is framed, independent of any single landmark's
+# confidence.
+LEFT_SIDE_LANDMARKS = (NOSE, LEFT_SHOULDER, LEFT_HIP)
+RIGHT_SIDE_LANDMARKS = (NOSE, RIGHT_SHOULDER, RIGHT_HIP)
 
 
 class CaptureState(Enum):
