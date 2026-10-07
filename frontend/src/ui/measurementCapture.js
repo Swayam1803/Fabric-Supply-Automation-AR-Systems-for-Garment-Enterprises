@@ -52,6 +52,10 @@ export function stopMeasurementCapture() {
   video.srcObject = null;
   guidanceEl.textContent = "";
   progressEl.textContent = "";
+  // speechSynthesis.speak() is fire-and-forget -- without this, navigating
+  // away mid-guidance (e.g. back to home) left the last utterance playing
+  // to the end regardless of the screen/stream/socket all being torn down.
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
 }
 
 // Resolves with the final measurement result (the response containing
