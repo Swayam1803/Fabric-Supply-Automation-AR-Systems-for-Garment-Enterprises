@@ -266,6 +266,7 @@ h1 {
 .measure-webcam {
   display: block;
   width: 100%;
+  aspect-ratio: 4 / 3; /* gives the box real height immediately -- relying on the video's own intrinsic ratio left it 0px tall until stream metadata loaded */
   max-height: 60vh;
   margin: 16px 0;
   border-radius: var(--radius);
