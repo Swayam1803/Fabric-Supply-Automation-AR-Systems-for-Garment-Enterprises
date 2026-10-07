@@ -46,13 +46,20 @@
 - [x] ML layer training data source documented
 - **Reopened 2026-10-06** — additional exit criteria for the dual-view
   measurement rebuild (see `docs/phase-logs/phase5-plan.md` addendum):
-- [ ] Dual-view (front+side) pipeline produces measurements within a
+- [x] Dual-view (front+side) pipeline produces measurements within a
   documented, calibration-tracked error margin of tape-measured ground
-  truth for at least one real person (**not yet** — needs a live human with
-  a tape measure + a real `calibrate_measurements.py` run; see session log)
-- [x] Legacy single-photo path (`measurement_legacy.py`) still passes all
-  its original tests, proving no regression
-- [x] `git diff --stat` confirms zero `backend/db/` files touched
+  truth for at least one real person — closed 2026-10-07, see session log
+  (n=1 caveat: calibrated against the user's own body/camera/setup, not a
+  general multi-person calibration)
+- [x] ~~Legacy single-photo path (`measurement_legacy.py`) still passes all
+  its original tests, proving no regression~~ — **N/A as of 2026-10-07**:
+  the user explicitly requested the entire legacy single-photo flow
+  (button, `/result` screen, `/recommend-size-from-image`,
+  `measurement_legacy.py`) be deleted now that `/measure` supersedes it.
+  Confirmed independent (shared no code beyond the common DB save
+  endpoint) before removing; see session log.
+- [x] `git diff --stat` confirms zero `backend/db/` files touched (still
+  true after the legacy-flow removal and all live-debugging fixes below)
 
 ### Phase 6 — Database & User Profiles
 - [x] Persistence verified (create/save/logout/login)
@@ -75,6 +82,83 @@
 
 ## Session log
 _(Append one entry per session — newest at top)_
+
+### 2026-10-07 — Phase 5 closed out: live walkthrough, real bugs found and fixed, legacy flow removed
+
+- **This is the live human verification the previous entry flagged as
+  outstanding** — the user ran the actual `/measure` flow on a real
+  webcam (then a phone camera via a virtual-webcam tool) against the real
+  backend, multiple rounds, each surfacing a genuine bug no synthetic
+  test had caught:
+  1. **Side view never captured a single frame.** Root-caused via
+     real backend logs added for this purpose (not guessed): nose/
+     shoulder/hip were consistently ~0.93-1.0 visible, but ankle/heel/
+     foot-index were consistently low (0.02-0.36) on **both** sides at
+     once — not a left-vs-right occlusion pattern, just MediaPipe
+     struggling to confidently place small foot landmarks in profile. An
+     earlier same-session fix (require only one side's landmarks, not
+     both) was necessary but insufficient; the real fix dropped ankle/
+     heel/foot-index from the side view's visibility gate entirely —
+     none of the actual measurements need them, and the mask-based
+     distance gate already verifies the whole body is framed.
+  2. **Capture completed but spoke what sounded like "the result" then
+     silently restarted.** Root cause: a `{state: "retake"}` response
+     (validation failed or too few frames survived) was being treated as
+     ordinary guidance text by the frontend, indistinguishable from a
+     real result — the server's auto-reset-and-retry (correct, spec'd
+     behavior) had no visible "this failed, retrying" signal. Fixed the
+     frontend to say "Please retake: <reason>" distinctly, and added
+     logging to both pipeline retake paths.
+  3. **First real tape-measurement data point** (from the fix above's
+     logging): chest/waist/hip/neck were all substantially
+     over-predicted (23-56%) while shoulder was under-predicted (-18%,
+     opposite direction) — ruled out a uniform scale error, pointed at
+     the mask-based width/depth row-scan (likely picking up part of the
+     arms as connected torso width at chest/waist/neck height in the
+     A-pose). Computed and applied per-measurement `correction_factors`
+     from this data point (same least-squares formula
+     `calibrate_measurements.py` uses, which reduces to a plain ratio
+     for n=1) — **user confirmed the corrected numbers now land close to
+     their tape measurements.** Honestly flagged as a single-person,
+     single-setup calibration, not a general one.
+  4. Voice guidance kept speaking after navigating away from `/measure`
+     mid-capture — `speechSynthesis.speak()` is fire-and-forget and
+     wasn't cancelled by the existing cleanup function. One-line fix.
+  5. Webcam preview was `hidden` on the capture screen (no way to see
+     where to stand) — unhidden it, mirrored via CSS, and fixed a
+     follow-up zero-height rendering bug with an explicit `aspect-ratio`.
+- **Also fixed, from an automated background security review mid-build**
+  (not part of this live-testing round, but closed out in the same
+  overall effort): a use-after-free in segmentation mask handling that
+  segfaulted the process (reproduced directly), `clean_mask()` being
+  defined/tested but never actually wired into the production path
+  (raw soft masks were being used for gating/geometry, confirmed to
+  inflate measurements ~8x), double heavy-model inference per frame, a
+  missing lock on the shared model under concurrent threadpool access,
+  and an unbounded pipeline-replay loop after a successful result.
+- **User then requested removal of the entire legacy single-photo sizing
+  flow** (the "Continue to sizing" button, `#screen-result`,
+  `/recommend-size-from-image`, `measurement_legacy.py`) now that
+  `/measure` supersedes it. Confirmed the two flows shared no code
+  (only the common DB save endpoint, which `/measure` already calls
+  directly) before deleting. `/recommend-size` (direct cm input) and the
+  rule+ML sizing engine were kept — a separate, still-functional piece of
+  Module 6, not part of the legacy photo flow.
+- **Verified:** every fix above was driven by either a reproduced failure
+  (segfault, a hung test proving a missing socket-close, a `grep` proving
+  zero call sites) or real data from the user's own device (visibility
+  numbers, tape measurements) — never guessed-and-shipped. Full backend
+  suite 119/119 passing (down from 122 — the 3 deleted legacy tests, zero
+  other regressions). `git diff --stat` against the session-start commit
+  confirms zero `backend/db/` files touched across the entire effort,
+  including this cleanup round.
+- **Open/still not fully verified:** the n=1 calibration is specific to
+  one person/camera/lighting setup — a second person's tape measurements
+  would be the next real test of whether it generalizes at all, or
+  whether the per-measurement correction factors need to become
+  per-body-type or otherwise smarter. Phase 7's mobile-viewport check and
+  Phase 9's Back-button walkthrough remain separately open (unrelated to
+  this work). Active phase stays Phase 9.
 
 ### 2026-10-06/07 — Phase 5 reopened: dual-view measurement rebuild
 
