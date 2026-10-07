@@ -19,6 +19,14 @@ REQUIRED_LANDMARKS = (
     NOSE, LEFT_SHOULDER, RIGHT_SHOULDER, LEFT_HIP, RIGHT_HIP,
     LEFT_ANKLE, RIGHT_ANKLE, LEFT_HEEL, RIGHT_HEEL, LEFT_FOOT_INDEX, RIGHT_FOOT_INDEX,
 )
+# A genuine side-profile pose occludes one whole side of the body -- the
+# far shoulder/hip/ankle/heel/foot sit behind the near side, and MediaPipe
+# correctly reports low visibility for them. Requiring every landmark in
+# REQUIRED_LANDMARKS (both sides) made a real side pose impossible to ever
+# pass. The side view only needs one side's landmarks (plus the nose) to
+# be visible -- whichever side is actually facing the camera.
+LEFT_SIDE_LANDMARKS = (NOSE, LEFT_SHOULDER, LEFT_HIP, LEFT_ANKLE, LEFT_HEEL, LEFT_FOOT_INDEX)
+RIGHT_SIDE_LANDMARKS = (NOSE, RIGHT_SHOULDER, RIGHT_HIP, RIGHT_ANKLE, RIGHT_HEEL, RIGHT_FOOT_INDEX)
 
 
 class CaptureState(Enum):
@@ -40,7 +48,18 @@ class _GateResult:
 def _check_gates(landmarks, mask, view: str, image_width_px: int, image_height_px: int,
                   recent_positions: list[tuple[float, float]], config: dict,
                   reference_shoulder_width_px: float | None) -> _GateResult:
-    if not landmarks or not all(landmarks[i].visibility > config["visibility_threshold"] for i in REQUIRED_LANDMARKS):
+    if not landmarks:
+        return _GateResult(False, CaptureState.WAITING_FOR_BODY, "Step into frame -- head to feet must be visible.")
+
+    threshold = config["visibility_threshold"]
+    if view == "front":
+        visible_enough = all(landmarks[i].visibility > threshold for i in REQUIRED_LANDMARKS)
+    else:
+        visible_enough = (
+            all(landmarks[i].visibility > threshold for i in LEFT_SIDE_LANDMARKS)
+            or all(landmarks[i].visibility > threshold for i in RIGHT_SIDE_LANDMARKS)
+        )
+    if not visible_enough:
         return _GateResult(False, CaptureState.WAITING_FOR_BODY, "Step into frame -- head to feet must be visible.")
 
     if mask is None:

@@ -75,6 +75,43 @@ def test_reaches_done_after_frames_per_view_good_frames():
     assert len(view.accepted) == CONFIG["frames_per_view"]
 
 
+def _profile_landmarks(low_visibility_side: str) -> list[Landmark]:
+    """A realistic side-profile pose: both shoulders/hips project to nearly
+    the same x (true profile), but only the near side's landmarks have
+    real visibility -- the far side is occluded by the body, exactly like
+    a real side-view capture. The previous both-sides-required visibility
+    gate made this impossible to ever pass."""
+    lm = [Landmark(x=0.5, y=0.5, z=0.0, visibility=1.0) for _ in range(33)]
+    lm[0] = Landmark(x=0.5, y=0.08, z=0.0, visibility=1.0)  # nose
+    lm[LEFT_SHOULDER] = Landmark(x=0.50, y=0.20, z=0.0, visibility=1.0)
+    lm[RIGHT_SHOULDER] = Landmark(x=0.50, y=0.20, z=0.0, visibility=1.0)
+    lm[LEFT_HIP] = Landmark(x=0.50, y=0.50, z=0.0, visibility=1.0)
+    lm[RIGHT_HIP] = Landmark(x=0.50, y=0.50, z=0.0, visibility=1.0)
+    for i in (27, 28, 29, 30, 31, 32):  # ankles/heels/foot-index
+        lm[i] = Landmark(x=0.5, y=0.90, z=0.0, visibility=1.0)
+
+    occluded = {"left": (LEFT_SHOULDER, LEFT_HIP, 27, 29, 31), "right": (RIGHT_SHOULDER, RIGHT_HIP, 28, 30, 32)}[low_visibility_side]
+    for i in occluded:
+        lm[i] = Landmark(x=lm[i].x, y=lm[i].y, z=0.0, visibility=0.2)  # occluded by the near side of the body
+    return lm
+
+
+def test_side_view_accepts_a_frame_where_only_the_near_side_landmarks_are_visible():
+    """Real-world bug report: front view captures fine, but side view
+    never captures a single frame even standing correctly in frame. Root
+    cause: every far-side landmark is occluded in a genuine profile pose,
+    so MediaPipe correctly reports low visibility for them -- requiring
+    BOTH sides visible (as front correctly does) made a true side pose
+    impossible to ever pass."""
+    front_shoulder_width_px = abs(0.60 - 0.40) * IMG_W
+    landmarks = _profile_landmarks(low_visibility_side="right")
+    view = ViewCapture("side", CONFIG, reference_shoulder_width_px=front_shoulder_width_px)
+
+    status = view.submit_frame(landmarks, _good_mask(), IMG_W, IMG_H)
+
+    assert status["accepted_count"] == 1
+
+
 def test_side_view_rejects_a_frontal_pose_as_not_in_profile():
     front_shoulder_width_px = abs(0.60 - 0.40) * IMG_W  # matches _good_landmarks()
     view = ViewCapture("side", CONFIG, reference_shoulder_width_px=front_shoulder_width_px)
