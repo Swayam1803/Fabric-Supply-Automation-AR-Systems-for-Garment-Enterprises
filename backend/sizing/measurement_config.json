@@ -25,18 +25,18 @@
     "hip_max_fraction": 0.20
   },
   "correction_factors": {
-    "chest_factor": 1.0,
-    "waist_factor": 1.0,
-    "hip_factor": 1.0,
-    "neck_factor": 1.0,
-    "shoulder_factor": 1.12,
+    "chest_factor": 0.6835,
+    "waist_factor": 0.8136,
+    "hip_factor": 0.7452,
+    "neck_factor": 0.6412,
+    "shoulder_factor": 1.3655,
     "inseam_factor": 0.95
   },
   "plausible_ranges_cm": {
     "chest_cm": [60, 160],
     "waist_cm": [50, 150],
     "hip_cm": [70, 170],
-    "neck_cm": [25, 65],
+    "neck_cm": [25, 55],
     "shoulder_cm": [30, 60]
   }
 }
