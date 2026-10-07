@@ -5,6 +5,7 @@ the result -- returning either the final measurement dict or a
 "retake this view" result.
 """
 import json
+import logging
 from pathlib import Path
 
 import cv2
@@ -22,6 +23,8 @@ from backend.sizing.geometry import (
 )
 from backend.sizing.scale import compute_cm_per_px
 from backend.sizing.validate import validate_measurements
+
+logger = logging.getLogger(__name__)
 
 _CONFIG_PATH = Path(__file__).resolve().parent / "measurement_config.json"
 DEBUG_DIR = Path(__file__).resolve().parent / "debug_captures"
@@ -78,6 +81,11 @@ def run_measurement_pipeline(front_accepted: list[tuple], side_accepted: list[tu
     front_agg, front_n = aggregate_frames(front_per_frame, config["mad_outlier_multiplier"]) if front_per_frame else ({}, 0)
     side_agg, side_n = aggregate_frames(side_per_frame, config["mad_outlier_multiplier"]) if side_per_frame else ({}, 0)
 
+    if front_n < config["min_valid_frames"] or side_n < config["min_valid_frames"]:
+        logger.info(
+            "pipeline retake: front_n=%d side_n=%d min_valid_frames=%d (accepted: front=%d side=%d)",
+            front_n, side_n, config["min_valid_frames"], len(front_accepted), len(side_accepted),
+        )
     if front_n < config["min_valid_frames"]:
         return {"state": "retake", "view": "front", "message": "Not enough stable frames captured -- please retake the front view."}
     if side_n < config["min_valid_frames"]:
@@ -99,6 +107,7 @@ def run_measurement_pipeline(front_accepted: list[tuple], side_accepted: list[tu
 
     problems = validate_measurements(combined, config)
     if problems:
+        logger.info("pipeline retake: validation failed %s combined=%s", problems, {k: round(v, 1) for k, v in combined.items()})
         return {"state": "retake", "view": "front_or_side", "message": "; ".join(problems)}
 
     # Final schema: legacy-compatible keys + extras, rounded, internal

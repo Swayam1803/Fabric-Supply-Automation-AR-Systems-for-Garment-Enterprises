@@ -87,6 +87,15 @@ export async function startMeasurementCapture(heightCm) {
         resolve(data);
         return;
       }
+      if (data.state === "retake") {
+        // Not the final result -- validation failed or too few frames
+        // survived, and the server has already reset the named view so
+        // capture restarts automatically. Said/shown distinctly so it's
+        // never mistaken for a real result (it was being silently
+        // treated as ordinary guidance text before this fix).
+        setGuidance(data.view, data.state, `Please retake: ${data.message}`, 0);
+        return;
+      }
       setGuidance(data.view, data.state, data.message, data.accepted_count);
     });
 
