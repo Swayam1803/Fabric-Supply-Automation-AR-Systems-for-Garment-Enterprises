@@ -224,21 +224,6 @@ h1 {
 #ai-result-img { max-width: min(90vw, 500px); max-height: 70vh; border-radius: var(--radius); }
 .ai-overlay__error { color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 20px; }
 
-/* ---- Size form ---- */
-#size-form { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
-#size-form label { font-size: 0.85rem; color: var(--text-muted); }
-#size-form input {
-  padding: 12px 14px;
-  font-size: 1rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  font-family: var(--font-body);
-}
-#size-form input:focus { outline: none; border-color: var(--accent); }
-#size-form .btn { margin-top: 6px; }
-
 .spinner {
   width: 28px;
   height: 28px;

@@ -22,7 +22,6 @@
     <nav class="steps" aria-label="progress">
       <span class="step" data-step="gallery">1&nbsp;&nbsp;Select</span>
       <span class="step" data-step="ar">2&nbsp;&nbsp;Try On</span>
-      <span class="step" data-step="result">3&nbsp;&nbsp;Result</span>
     </nav>
     <button id="logout-btn" class="btn btn--secondary" hidden>Log out</button>
   </div>
@@ -131,7 +130,6 @@
   <canvas id="viewer"></canvas>
   <div class="ar-actions">
     <button id="try-ai-btn" class="btn btn--secondary">AI Try-On (beta, ~5 min)</button>
-    <button id="continue-to-sizing" class="btn">Continue to sizing →</button>
   </div>
 
   <div id="ai-result-overlay" class="ai-overlay" hidden>
@@ -149,19 +147,6 @@
   </div>
 </section>
 
-<section id="screen-result" class="screen" hidden>
-  <div class="container container--narrow">
-    <h1>Get your size</h1>
-    <p class="subtitle">Enter your height, we'll estimate the rest from your camera.</p>
-    <form id="size-form">
-      <label for="height-input">Your height (cm)</label>
-      <input id="height-input" type="number" min="1" step="0.1" required />
-      <button type="submit" class="btn">Estimate size</button>
-    </form>
-    <div id="size-spinner" class="spinner" hidden></div>
-    <div id="size-output" class="size-output"></div>
-  </div>
-</section>
 
 <script type="module" src="src/ui/app.js"></script>
 </body>

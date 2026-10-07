@@ -5,14 +5,13 @@ from dataclasses import dataclass
 
 import cv2
 import numpy as np
-from fastapi import APIRouter, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
-from backend.pose.estimator import get_landmarks, get_landmarks_and_mask_heavy
+from backend.pose.estimator import get_landmarks_and_mask_heavy
 from backend.sizing.capture_state import CaptureState, ViewCapture
 from backend.sizing.mask_utils import clean_mask
-from backend.sizing.measurement_legacy import estimate_measurements_cm
 from backend.sizing.ml_layer import predict_size_probabilities
 from backend.sizing.pipeline import load_config, run_measurement_pipeline
 from backend.sizing.rules import recommend_size_rule_based
@@ -41,29 +40,6 @@ def _recommend(chest_cm: float, waist_cm: float | None, hip_cm: float | None, fa
 @router.post("/recommend-size")
 def recommend_size(request: SizeRequest) -> dict:
     return _recommend(request.chest_cm, request.waist_cm, request.hip_cm, request.fabric_type)
-
-
-@router.post("/recommend-size-from-image")
-async def recommend_size_from_image(file: UploadFile, height_cm: float = Form(...), fabric_type: str | None = Form(None)) -> dict:
-    """Estimates measurements from a photo + your entered height, then recommends a size.
-
-    Approximate, not a tape measurement -- see backend/sizing/measurement_legacy.py
-    and docs/phase-logs/phase5-plan.md for the documented error sources.
-    """
-    image_bytes = await file.read()
-    frame = cv2.imdecode(np.frombuffer(image_bytes, dtype=np.uint8), cv2.IMREAD_COLOR)
-    if frame is None:
-        raise HTTPException(400, "could not decode image")
-
-    landmarks = get_landmarks(frame)
-    if not landmarks:
-        raise HTTPException(400, "no person detected in image")
-
-    image_height_px, image_width_px = frame.shape[:2]
-    measurements = estimate_measurements_cm(landmarks, image_width_px, image_height_px, height_cm)
-
-    result = _recommend(measurements["chest_cm"], measurements["waist_cm"], measurements["hip_cm"], fabric_type)
-    return {**result, "estimated_measurements_cm": measurements}
 
 
 @dataclass

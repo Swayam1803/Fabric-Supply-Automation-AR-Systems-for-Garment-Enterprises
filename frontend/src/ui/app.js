@@ -4,7 +4,6 @@ import {
   generateAiTryon,
   getGarments,
   loginUser,
-  recommendSizeFromImage,
   registerUser,
   saveMeasurement,
 } from "../api/client.js";
@@ -19,13 +18,8 @@ const screens = {
   admin: document.getElementById("screen-admin"),
   gallery: document.getElementById("screen-gallery"),
   ar: document.getElementById("screen-ar"),
-  result: document.getElementById("screen-result"),
   measure: document.getElementById("screen-measure"),
 };
-// Screens where the live webcam/try-on stream stays running -- the result
-// screen deliberately reuses the AR screen's feed (see viewer.js's
-// captureFrameBlob). Any other screen tears it down.
-const AR_FLOW_SCREENS = new Set(["ar", "result"]);
 
 const headerEl = document.getElementById("site-header");
 const stepEls = document.querySelectorAll(".step");
@@ -33,7 +27,7 @@ const logoutBtn = document.getElementById("logout-btn");
 let selectedGarment = null;
 
 function showScreen(name) {
-  if (!AR_FLOW_SCREENS.has(name)) stopTryOn();
+  if (name !== "ar") stopTryOn();
   if (name !== "measure") stopMeasurementCapture();
   for (const [key, el] of Object.entries(screens)) el.hidden = key !== name;
   headerEl.hidden = name === "ar" || name === "login" || name === "register";
@@ -169,8 +163,6 @@ route("/tryon", requireAuth(() => {
   });
 }));
 
-route("/result", requireAuth(() => showScreen("result")));
-
 route("/measure", requireAuth(() => {
   showScreen("measure");
   resetMeasureScreen();
@@ -237,9 +229,7 @@ logoutBtn.addEventListener("click", () => {
   navigate("/login", { replace: true });
 });
 
-// ---- AR / try-on / sizing (unchanged flow, now entered via the router) ----
-
-document.getElementById("continue-to-sizing").addEventListener("click", () => navigate("/result"));
+// ---- AR / try-on (unchanged flow, now entered via the router) ----
 
 const aiOverlay = document.getElementById("ai-result-overlay");
 const aiCountdown = document.getElementById("ai-countdown");
@@ -338,26 +328,5 @@ document.getElementById("measure-save-btn").addEventListener("click", async () =
     statusEl.textContent = "Saved.";
   } catch (err) {
     statusEl.textContent = `failed to save: ${err.message}`;
-  }
-});
-
-document.getElementById("size-form").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const heightCm = Number(document.getElementById("height-input").value);
-  const spinnerEl = document.getElementById("size-spinner");
-  const resultEl = document.getElementById("size-output");
-  resultEl.textContent = "";
-  spinnerEl.hidden = false;
-  try {
-    const blob = await captureFrameBlob();
-    const result = await recommendSizeFromImage(blob, heightCm);
-    const m = result.estimated_measurements_cm;
-    resultEl.textContent =
-      `Size: ${result.size} (confidence ${(result.confidence * 100).toFixed(0)}%, ${result.method})\n` +
-      `Estimated: chest ${m.chest_cm.toFixed(1)}cm, waist ${m.waist_cm.toFixed(1)}cm, hip ${m.hip_cm.toFixed(1)}cm`;
-  } catch (err) {
-    resultEl.textContent = `failed: ${err.message}`;
-  } finally {
-    spinnerEl.hidden = true;
   }
 });

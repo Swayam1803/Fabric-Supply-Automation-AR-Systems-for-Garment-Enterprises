@@ -39,15 +39,6 @@ export function garmentImageUrl(imagePath) {
   return `${API_BASE}/tryon-assets/${imagePath}`;
 }
 
-export async function recommendSizeFromImage(blob, heightCm) {
-  const form = new FormData();
-  form.append("file", blob, "frame.jpg");
-  form.append("height_cm", String(heightCm));
-  const res = await fetch(`${API_BASE}/recommend-size-from-image`, { method: "POST", body: form });
-  if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail ?? `POST /recommend-size-from-image failed: ${res.status}`);
-  return res.json();
-}
-
 // Saves only the DB-contract subset {chest_cm, waist_cm, hip_cm,
 // fabric_type} -- callers must strip any extra measurement fields
 // (neck/shoulder/sleeve/torso/inseam/height) before calling this.
