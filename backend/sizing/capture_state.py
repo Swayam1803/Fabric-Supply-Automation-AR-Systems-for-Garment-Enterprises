@@ -2,6 +2,7 @@
 an incoming frame is good enough to accept, and what guidance to show the
 user otherwise.
 """
+import logging
 import statistics
 from dataclasses import dataclass, field
 from enum import Enum
@@ -9,6 +10,8 @@ from enum import Enum
 from backend.pose.estimator import Landmark
 from backend.reconstruction_3d.skeleton import LEFT_HIP, LEFT_SHOULDER, RIGHT_HIP, RIGHT_SHOULDER
 from backend.sizing.mask_utils import row_run_through_x, vertical_extent
+
+logger = logging.getLogger(__name__)
 
 NOSE = 0
 LEFT_ANKLE, RIGHT_ANKLE = 27, 28
@@ -60,6 +63,10 @@ def _check_gates(landmarks, mask, view: str, image_width_px: int, image_height_p
             or all(landmarks[i].visibility > threshold for i in RIGHT_SIDE_LANDMARKS)
         )
     if not visible_enough:
+        if view != "front":
+            left_vis = {i: round(landmarks[i].visibility, 2) for i in LEFT_SIDE_LANDMARKS}
+            right_vis = {i: round(landmarks[i].visibility, 2) for i in RIGHT_SIDE_LANDMARKS}
+            logger.info("side view: visibility gate failed (threshold=%.2f) left=%s right=%s", threshold, left_vis, right_vis)
         return _GateResult(False, CaptureState.WAITING_FOR_BODY, "Step into frame -- head to feet must be visible.")
 
     if mask is None:
@@ -71,9 +78,23 @@ def _check_gates(landmarks, mask, view: str, image_width_px: int, image_height_p
 
     body_height_px = extent[1] - extent[0]
     ratio = body_height_px / image_height_px
-    if ratio < config["body_height_ratio_min"]:
-        return _GateResult(False, CaptureState.ADJUST_DISTANCE, "Step closer to the camera.")
-    if ratio > config["body_height_ratio_max"]:
+    if ratio < config["body_height_ratio_min"] or ratio > config["body_height_ratio_max"]:
+        if view != "front":
+            # Cross-check against the landmarks' own head-to-foot span --
+            # if this disagrees a lot with the mask's extent, the mask
+            # (not the user's real position) is the problem: likely
+            # clean_mask's "largest connected component" picked up
+            # something other than the person (a narrower side-profile
+            # silhouette has much less pixel area than front-on, so
+            # background noise/shadow can out-compete it).
+            foot_y = max(landmarks[i].y for i in (LEFT_ANKLE, RIGHT_ANKLE, LEFT_HEEL, RIGHT_HEEL, LEFT_FOOT_INDEX, RIGHT_FOOT_INDEX))
+            landmark_height_px = (foot_y - landmarks[NOSE].y) * image_height_px
+            logger.info(
+                "side view: distance gate failed ratio=%.2f (mask extent=%s, body_height_px=%d) landmark_height_px=%d image_height_px=%d",
+                ratio, extent, body_height_px, landmark_height_px, image_height_px,
+            )
+        if ratio < config["body_height_ratio_min"]:
+            return _GateResult(False, CaptureState.ADJUST_DISTANCE, "Step closer to the camera.")
         return _GateResult(False, CaptureState.ADJUST_DISTANCE, "Step back from the camera.")
 
     mid_hip_x = (landmarks[LEFT_HIP].x + landmarks[RIGHT_HIP].x) / 2
