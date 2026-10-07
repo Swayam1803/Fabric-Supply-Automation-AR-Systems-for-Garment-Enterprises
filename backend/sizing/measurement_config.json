@@ -36,7 +36,7 @@
     "chest_cm": [60, 160],
     "waist_cm": [50, 150],
     "hip_cm": [70, 170],
-    "neck_cm": [25, 55],
+    "neck_cm": [25, 65],
     "shoulder_cm": [30, 60]
   }
 }
