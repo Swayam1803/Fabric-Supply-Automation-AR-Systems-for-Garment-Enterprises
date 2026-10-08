@@ -83,6 +83,44 @@
 ## Session log
 _(Append one entry per session — newest at top)_
 
+### 2026-10-08 — Phase 7 addendum: 10 more garment catalog photos
+- **User asked for ~20-25 more garment images, sourced from Myntra/Amazon.**
+  Declined to automate the sourcing: both sites' product photos are
+  copyrighted by the seller/brand and automated bulk-downloading violates
+  both sites' ToS — same trademark-exposure concern this project already
+  acted on in Phase 7 (rejected two earlier photo candidates for visible
+  brand tags). User manually saved 10 H&M product photos to
+  `ml/raw_garments/` instead; reviewed all 10 and flagged 4 as a stronger
+  case (licensed band/artist merch graphics: Ramones, Iron Maiden x2, Nas,
+  not just a brand tag) — user chose to include all 10 anyway for this
+  non-commercial academic demo.
+- Did: Processed all 10 through the same cutout pipeline as the existing 3
+  garments (GrabCut + largest-component + crop/resize + bbox-fraction
+  anchors), with two real fixes found via actual green-background
+  compositing (not assumed correct from a PNG preview, which can't show a
+  white-on-white cutout defect): a mask-seeded GrabCut (wide background
+  border ring + generous foreground prior) to stop the drop-shadow being
+  kept as foreground, and an enclosed-hole fill to stop white
+  collars/embroidery near-matching the background from being carved out as
+  transparent holes. Added all 10 to `_SEED_GARMENTS` in
+  `backend/db/garments.py` (13 garments total). Full write-up and the
+  before/after defects in `docs/phase-logs/phase7-plan.md`'s 2026-10-08
+  addendum.
+- Verified: visually re-inspected all 10 final cutouts composited onto a
+  solid color (clean silhouettes, collars/graphics intact, no shadow
+  ghosting, no holes). Updated the two test files that had the old
+  garment count/name set hardcoded
+  (`tests/backend/db/test_garments.py`, `tests/backend/api/test_users.py`)
+  to derive from `_SEED_GARMENTS` instead. `pytest tests/` passes 119/119.
+  Raw H&M source photos excluded from git (`ml/raw_garments/` added to
+  `.gitignore`) — only the processed, background-removed PNGs are
+  committed.
+- Open/blocked: **Not verified by me** — this sandbox has no network
+  access, so `GET /garments` returning all 13 against the live Atlas
+  cluster (and the AR screen actually rendering the new garments on a real
+  body) needs a human run, same limitation as every other live-Atlas/
+  live-webcam check in this project's history.
+
 ### 2026-10-07 — Phase 5 closed out: live walkthrough, real bugs found and fixed, legacy flow removed
 
 - **This is the live human verification the previous entry flagged as

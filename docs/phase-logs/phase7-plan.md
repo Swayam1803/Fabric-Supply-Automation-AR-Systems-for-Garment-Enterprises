@@ -245,3 +245,62 @@ of a solid block.
 - Actually seeing a shape on your body in AR still needs your webcam — I'll
   flag once the gallery/catalog side is done and ask you to re-run the
   walkthrough.
+
+## 2026-10-08 addendum — 10 more garment photos
+
+User manually saved 10 H&M product photos (flat-lay, white background) to
+`ml/raw_garments/` after I declined to automate scraping Myntra/Amazon
+(copyright + ToS). User reviewed and confirmed including all 10, including 4
+with licensed band/artist graphics (Ramones, Iron Maiden x2, Nas) — flagged
+as a stronger trademark case than Phase 7's earlier rejections, user chose
+to proceed anyway (non-commercial academic demo).
+
+Plan: same pipeline as the existing 3 garments —
+1. GrabCut background removal on each (`ml/raw_garments/*.png` → transparent
+   PNG), cropping the small H&M neck-tag logo out in the same pass.
+2. Downscale to 900px max dimension.
+3. Compute shoulder/shoulder/hip anchors from each alpha silhouette bounding
+   box (same formula as the existing 3).
+4. Save processed PNGs to `backend/tryon/assets/`, add entries to
+   `_SEED_GARMENTS` in `backend/db/garments.py` (upsert/prune seeding
+   already handles new entries with no extra code).
+
+Verify: visually inspect each alpha cutout before committing anchors;
+`pytest tests/` for the existing garment-count-assuming tests (same class of
+update as the Black Tee addition); confirm `GET /garments` returns 13
+entries once seeded against Atlas, if network access allows this session.
+
+**Done, with a real bug found and fixed along the way (not assumed
+working):** first cutout pass (plain rect-init GrabCut, same as the
+existing 3 garments) left the photos' soft drop-shadow attached to the
+garment as part of the same connected blob — confirmed visually by
+compositing each cutout onto a solid green background, the standard way to
+actually see alpha-channel correctness instead of eyeballing a PNG preview
+(which renders transparent pixels as whatever the viewer's backdrop is,
+and these source photos have a white backdrop too, so a broken cutout can
+look identical to a correct one at a glance). Root-caused: a thin rect
+margin doesn't give GrabCut's background color model enough shadow-toned
+samples to learn the shadow is background. Fixed by seeding GrabCut with
+an explicit mask (a wide definite-background border ring + a generous
+central probable-foreground region) instead of a bare rect. That surfaced
+a second, worse defect on the varsity rugby polo: its white collar and
+white embroidered crest/number — close in color to the white background —
+got carved out as transparent holes. Fixed by solid-filling any enclosed
+hole inside the largest external contour after segmentation (fabric can't
+have a hole in the middle of it; the open V-neck notch is unaffected since
+it's part of the outer contour, not an interior hole). Re-verified all 10
+on the green-background composite after both fixes — clean silhouettes,
+no shadow, no holes, collars/graphics intact.
+Updated `tests/backend/db/test_garments.py` and
+`tests/backend/api/test_users.py` (both had the old garment count/name set
+hardcoded, same class of change as the earlier Black Tee addition) to
+derive from `_SEED_GARMENTS` instead of a hardcoded count, so the next
+addition doesn't need the same two-file edit. `pytest tests/` passes
+119/119.
+**Not verified by me:** this sandbox has no network access
+(`cluster0.mongodb.net` unreachable, same limitation noted elsewhere in
+this file) — `GET /garments` returning all 13 against the live Atlas
+cluster needs a human run, same as every other live-Atlas check in this
+project's history. Raw source photos kept out of git
+(`ml/raw_garments/` added to `.gitignore`) — only the processed,
+background-removed PNGs are committed.

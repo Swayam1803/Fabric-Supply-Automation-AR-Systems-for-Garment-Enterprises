@@ -1,4 +1,6 @@
-from backend.db.garments import list_garments, seed_garment_catalog
+from backend.db.garments import _SEED_GARMENTS, list_garments, seed_garment_catalog
+
+_SEED_NAMES = {g["name"] for g in _SEED_GARMENTS}
 
 
 def test_seed_populates_catalog_once(fake_db):
@@ -6,8 +8,8 @@ def test_seed_populates_catalog_once(fake_db):
     seed_garment_catalog(fake_db)
 
     names = {g["name"] for g in list_garments(fake_db)}
-    assert names == {"Classic Tee", "Relaxed Tee", "Black Tee"}
-    assert len(list_garments(fake_db)) == 3
+    assert names == _SEED_NAMES
+    assert len(list_garments(fake_db)) == len(_SEED_GARMENTS)
 
 
 def test_seed_reaches_an_already_seeded_catalog(fake_db):
@@ -17,7 +19,7 @@ def test_seed_reaches_an_already_seeded_catalog(fake_db):
 
     garments = {g["name"]: g["image_path"] for g in list_garments(fake_db)}
     assert garments["Classic Tee"] == "classic_tee.png"
-    assert len(garments) == 3
+    assert len(garments) == len(_SEED_GARMENTS)
 
 
 def test_seed_prunes_retired_garments(fake_db):
@@ -27,4 +29,4 @@ def test_seed_prunes_retired_garments(fake_db):
 
     names = {g["name"] for g in list_garments(fake_db)}
     assert "Placeholder Shirt" not in names
-    assert names == {"Classic Tee", "Relaxed Tee", "Black Tee"}
+    assert names == _SEED_NAMES
