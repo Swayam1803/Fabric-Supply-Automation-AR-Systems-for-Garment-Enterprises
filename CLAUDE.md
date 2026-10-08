@@ -56,4 +56,10 @@ No paid APIs. No extra hardware. CPU-only models, free-tier cloud services.
 (Fill these in as they're created — keep this list current)
 - `uvicorn backend.main:app --reload` — run backend
 - `pytest` — run tests
-- (frontend dev server command — add once set up)
+- `python frontend/serve.py` — run frontend (port 5500; SPA-fallback static
+  server so client routes like `/login`/`/tryon` survive a page refresh —
+  replaces the earlier plain `python -m http.server`, see
+  `docs/phase-logs/phase9-plan.md`)
+
+Requires `ADMIN_EMAIL`/`ADMIN_PASSWORD` in `.env` to log into `/admin` — the
+backend seeds that one admin account on startup if it doesn't exist yet.

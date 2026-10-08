@@ -7,10 +7,19 @@ from fastapi.staticfiles import StaticFiles
 from backend.api import register_routers
 from backend.core.config import settings
 from backend.core.logging_config import configure_logging
+from backend.db.client import get_database
+from backend.db.users import ensure_admin_seeded
 
 configure_logging()
 
 app = FastAPI(title=settings.app_name)
+
+
+@app.on_event("startup")
+def _seed_admin() -> None:
+    ensure_admin_seeded(get_database(), settings.admin_email, settings.admin_password)
+
+
 # frontend/ is served from its own origin (e.g. localhost:5500) via a separate
 # static server, so browser fetches to this API (localhost:8000) are
 # cross-origin. No cookies/credentials are used (bearer tokens are attached

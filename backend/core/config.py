@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     mongo_uri: str = "mongodb://localhost:27017"
     mongo_db_name: str = "fabric_ar_fitting"
     secret_key: str = "dev-secret-change-me"
+    admin_email: str = ""
+    admin_password: str = ""
 
     class Config:
         env_file = ".env"
