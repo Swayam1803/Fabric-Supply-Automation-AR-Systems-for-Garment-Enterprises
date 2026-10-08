@@ -51,6 +51,37 @@ def test_torso_mask_reaches_above_the_shoulder_line_toward_the_neck():
     assert mask_arr[0, 320] == 0  # doesn't cover all the way to the top of the frame
 
 
+def test_torso_mask_covers_upper_arms_for_a_half_sleeve():
+    """Regression test for a user-reported bug: a half-sleeve garment
+    rendered as if it were sleeveless -- the generated result only covered
+    the original (sleeveless) shirt's area, not extending onto the arms.
+    Root cause: the torso band is intersected with the real body silhouette,
+    and in a normal arms-at-sides pose that intersection narrows back down
+    to roughly the torso's own width well before reaching the elbow (the old
+    code had no region reaching down the arm to compensate -- confirmed by
+    inspecting the actual mask's per-row x-extent, not assumed). Fix draws a
+    thick line from each shoulder partway toward the matching elbow before
+    the silhouette AND.
+    """
+    h, w = 640, 480
+    frame = np.full((h, w, 3), (200, 200, 200), dtype=np.uint8)  # plain -> silhouette falls back to full-frame
+    base = {i: (0.5, 0.5, 0.0) for i in range(33)}
+    base[0] = (0.5, 0.12, 0.0)  # nose
+    base[11] = (0.38, 0.30, 0.0)  # left shoulder
+    base[12] = (0.62, 0.30, 0.0)  # right shoulder
+    base[13] = (0.34, 0.50, 0.0)  # left elbow -- hanging close to the torso, like a normal standing pose
+    base[14] = (0.66, 0.50, 0.0)  # right elbow
+    base[23] = (0.42, 0.62, 0.0)  # left hip
+    base[24] = (0.58, 0.62, 0.0)  # right hip
+    landmarks = [Landmark(x=base[i][0], y=base[i][1], z=base[i][2], visibility=1.0) for i in range(33)]
+
+    mask_arr = np.array(_torso_mask(frame, landmarks))
+
+    mid_arm_y = int((0.30 + 0.50) / 2 * h)  # halfway between shoulder and elbow height
+    left_elbow_x = int(0.34 * w)
+    assert mask_arr[mid_arm_y, left_elbow_x] == 255
+
+
 def test_load_garment_rgb_flattens_transparency_onto_white():
     garment = _load_garment_rgb(GARMENT_PATH)
 

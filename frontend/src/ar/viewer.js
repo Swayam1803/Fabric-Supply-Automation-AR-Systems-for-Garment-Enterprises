@@ -11,6 +11,10 @@ const video = document.getElementById("webcam");
 const canvas = document.getElementById("viewer");
 const ctx = canvas.getContext("2d");
 
+let activeStream = null;
+let activeSocket = null;
+let sendIntervalId = null;
+
 function setStatus(text) {
   statusEl.textContent = text;
 }
@@ -27,12 +31,14 @@ function drawComposited(base64Jpeg) {
 
 async function startWebcam() {
   const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+  activeStream = stream;
   video.srcObject = stream;
   await video.play();
 }
 
 function connectSocket(garmentName) {
   const ws = new WebSocket(`ws://${location.hostname}:8000/ws/tryon?garment=${encodeURIComponent(garmentName)}`);
+  activeSocket = ws;
   const captureCanvas = document.createElement("canvas");
   let ready = false;
 
@@ -51,7 +57,7 @@ function connectSocket(garmentName) {
     if (composited_frame) drawComposited(composited_frame);
   });
 
-  setInterval(() => {
+  sendIntervalId = setInterval(() => {
     if (!ready || video.readyState < video.HAVE_CURRENT_DATA) return;
     captureCanvas.width = video.videoWidth;
     captureCanvas.height = video.videoHeight;
@@ -61,16 +67,40 @@ function connectSocket(garmentName) {
   }, SEND_INTERVAL_MS);
 }
 
+// Closes the previous WebSocket + send-interval + webcam stream, if any.
+// Without this, re-entering the AR screen for a second garment (e.g. after
+// pressing Back and picking a different one) leaked a duplicate connection
+// -- startTryOn() used to just open a new one on top of the old.
+export function stopTryOn() {
+  if (sendIntervalId !== null) {
+    clearInterval(sendIntervalId);
+    sendIntervalId = null;
+  }
+  if (activeSocket !== null) {
+    activeSocket.close();
+    activeSocket = null;
+  }
+  if (activeStream !== null) {
+    for (const track of activeStream.getTracks()) track.stop();
+    activeStream = null;
+  }
+  video.srcObject = null;
+  setStatus("");
+}
+
 // Called from app.js once the user reaches the AR screen, with the
 // garment_catalog `name` they picked in the gallery.
 export async function startTryOn(garmentName) {
+  stopTryOn();
   await startWebcam();
   connectSocket(garmentName);
 }
 
 // Lets the size-result screen grab a frame from the RAW webcam feed (not the
 // composited canvas, which has a garment drawn over the person) so pose
-// measurement isn't run against an altered image.
+// measurement isn't run against an altered image. Deliberately does NOT stop
+// the stream -- the result screen reuses the same live feed the AR screen
+// started, per the existing flow.
 export function captureFrameBlob() {
   return new Promise((resolve) => {
     const canvasEl = document.createElement("canvas");

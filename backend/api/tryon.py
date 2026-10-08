@@ -5,6 +5,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.concurrency import run_in_threadpool
 from pymongo.database import Database
 
 from backend.db.client import get_database
@@ -64,7 +65,11 @@ async def tryon_ai(garment: str, file: UploadFile, db: Database = Depends(get_da
         raise HTTPException(400, "could not decode uploaded image")
 
     try:
-        result_bytes = generate_ai_tryon(frame, ASSETS_DIR / doc["image_path"])
+        # Runs off the event loop -- generate_ai_tryon is a synchronous,
+        # CPU-bound call taking minutes on this machine; calling it directly
+        # here would freeze the entire server (every other request, even
+        # /health) for the whole duration, not just this one.
+        result_bytes = await run_in_threadpool(generate_ai_tryon, frame, ASSETS_DIR / doc["image_path"])
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 

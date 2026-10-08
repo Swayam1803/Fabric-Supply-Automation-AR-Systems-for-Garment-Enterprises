@@ -35,19 +35,31 @@ _pipeline = None
 
 
 NOSE = 0  # MediaPipe's 33-point pose landmark index for the nose
+LEFT_ELBOW, RIGHT_ELBOW = 13, 14
+
+# How far down from the shoulder (toward the elbow) and how far out past the
+# shoulder the sleeve zone reaches. `# ponytail:` heuristic, same class of
+# guess as x_margin below -- upgrade path is real fit-photo measurements if
+# this ever needs to be more precise than "plausibly covers a short sleeve".
+# _SLEEVE_X_MARGIN_FRACTION must clearly exceed the torso band's own 0.35
+# x_margin, or it's a no-op whenever arms hang close to the torso (elbow.x
+# almost equal to shoulder.x) -- confirmed by inspecting the real mask this
+# produced against a user-reported photo before this was widened.
+_SLEEVE_LENGTH_FRACTION = 0.55
+_SLEEVE_X_MARGIN_FRACTION = 0.9
 
 
-def _torso_mask(frame: np.ndarray, landmarks) -> Image.Image:
-    """Builds a torso-region mask: MediaPipe's own per-pixel body silhouette
-    (get_body_mask -- same PoseLandmarker model already used for landmarks,
-    just with output_segmentation_masks=True) intersected with a shoulder-
-    to-hip bounding band from the landmarks, so the mask follows the body's
-    real contour instead of a straight-edged polygon, while excluding legs/
-    head/outstretched arms. Used instead of CatVTON's own DensePose/SCHP-
-    based AutoMasker (which needs Detectron2, a likely install wall on this
-    stack; see phase7-plan.md). A first cut using only a landmark polygon
-    (no silhouette) produced visibly poor results -- see phase7-plan.md's
-    session log for the before/after.
+def _torso_mask(frame: np.ndarray, landmarks, debug_dir: Path | None = None) -> Image.Image:
+    """Builds a torso-plus-sleeves mask: MediaPipe's own per-pixel body
+    silhouette (get_body_mask -- same PoseLandmarker model already used for
+    landmarks, just with output_segmentation_masks=True) intersected with a
+    shoulder-to-hip bounding band PLUS a short band down each upper arm, so
+    the mask follows the body's real contour instead of a straight-edged
+    polygon, while excluding legs/head/forearms. Used instead of CatVTON's
+    own DensePose/SCHP-based AutoMasker (which needs Detectron2, a likely
+    install wall on this stack; see phase7-plan.md). A first cut using only
+    a landmark polygon (no silhouette) produced visibly poor results -- see
+    phase7-plan.md's session log for the before/after.
 
     The band's top edge is anchored partway from the shoulder line up to the
     nose landmark, not a fixed fraction of shoulder width -- a fixed-margin
@@ -57,10 +69,32 @@ def _torso_mask(frame: np.ndarray, landmarks) -> Image.Image:
     phase7-plan.md's session log). Scaling off the nose keeps the collar
     covered regardless of a person's proportions or how high their collar
     sits, instead of guessing a margin in shoulder-widths.
+
+    The wider sleeve zone (added after a user-reported bug: a half-sleeve
+    garment rendered as if it were sleeveless) exists because the torso band
+    alone isn't enough -- it's intersected with the real body silhouette,
+    and in a normal standing pose (arms resting close to the torso) that
+    intersection narrows back down to roughly the torso's own width well
+    before reaching the elbow, confirmed by inspecting the actual mask's
+    per-row x-extent against `tests/fixtures/sample_person.jpg` (145px wide
+    at the shoulder line, only 74px by mid-torso -- the old code had no
+    region at all reaching down the arm to compensate).
+
+    A first attempt at fixing this drew a thick line from each shoulder
+    toward the matching elbow -- but for a common relaxed pose (arms hanging
+    close to the sides, elbow.x almost equal to shoulder.x) that line points
+    nearly straight down and adds essentially no *horizontal* reach beyond
+    what the torso rectangle's own margin already covered, confirmed by
+    inspecting the actual band against a real user-reported photo (a plain
+    rectangle, no visible sleeve extension at all). Fixed by widening the
+    band directly with a margin well past the torso's own, for a zone from
+    the shoulder line down to partway toward the elbow -- independent of
+    which direction the arm happens to hang.
     """
     h, w = frame.shape[:2]
     ls, rs = landmarks[LEFT_SHOULDER], landmarks[RIGHT_SHOULDER]
     lh, rh = landmarks[LEFT_HIP], landmarks[RIGHT_HIP]
+    le, re = landmarks[LEFT_ELBOW], landmarks[RIGHT_ELBOW]
     nose = landmarks[NOSE]
     shoulder_span = abs(rs.x - ls.x) * w
     shoulder_y = min(ls.y, rs.y) * h
@@ -78,7 +112,30 @@ def _torso_mask(frame: np.ndarray, landmarks) -> Image.Image:
 
     band = np.zeros((h, w), dtype=np.uint8)
     band[max(y0, 0):min(y1, h), max(x0, 0):min(x1, w)] = 255
+
+    sleeve_x_margin = shoulder_span * _SLEEVE_X_MARGIN_FRACTION
+    sleeve_x0 = int(min(ls.x, rs.x) * w - sleeve_x_margin)
+    sleeve_x1 = int(max(ls.x, rs.x) * w + sleeve_x_margin)
+    sleeve_y1 = int(max(
+        shoulder_y + (le.y * h - shoulder_y) * _SLEEVE_LENGTH_FRACTION,
+        shoulder_y + (re.y * h - shoulder_y) * _SLEEVE_LENGTH_FRACTION,
+    ))
+    band[max(y0, 0):min(max(sleeve_y1, y0), h), max(sleeve_x0, 0):min(sleeve_x1, w)] = 255
+
     mask = cv2.bitwise_and(silhouette, band)
+
+    if debug_dir is not None:  # TEMPORARY -- investigating a half-sleeve mask bug
+        debug_dir.mkdir(parents=True, exist_ok=True)
+        Image.fromarray(silhouette.squeeze(), mode="L").save(debug_dir / "silhouette.png")
+        Image.fromarray(band, mode="L").save(debug_dir / "band.png")
+        landmark_overlay = frame.copy()
+        for name, (lx, ly) in {
+            "LS": (ls.x * w, ls.y * h), "RS": (rs.x * w, rs.y * h),
+            "LE": (le.x * w, le.y * h), "RE": (re.x * w, re.y * h),
+        }.items():
+            cv2.circle(landmark_overlay, (int(lx), int(ly)), 6, (0, 0, 255), -1)
+        cv2.imwrite(str(debug_dir / "landmarks.jpg"), landmark_overlay)
+
     return Image.fromarray(mask, mode="L")
 
 
@@ -162,7 +219,7 @@ def generate_ai_tryon(person_frame: np.ndarray, garment_image_path: Path, debug_
         raise ValueError("no person detected")
 
     person_image = Image.fromarray(cv2.cvtColor(person_frame, cv2.COLOR_BGR2RGB))
-    mask = _torso_mask(person_frame, landmarks)
+    mask = _torso_mask(person_frame, landmarks, debug_dir=debug_dir)
     garment = _load_garment_rgb(garment_image_path)
 
     if debug_dir is not None:
