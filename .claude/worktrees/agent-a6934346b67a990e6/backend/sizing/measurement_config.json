@@ -1,0 +1,42 @@
+{
+  "frames_per_view": 30,
+  "min_valid_frames": 20,
+  "mad_outlier_multiplier": 3.0,
+  "visibility_threshold": 0.6,
+  "body_height_ratio_min": 0.70,
+  "body_height_ratio_max": 0.92,
+  "center_band_fraction": 0.40,
+  "shoulder_level_tolerance_fraction": 0.08,
+  "profile_overlap_fraction": 0.25,
+  "stillness_window": 10,
+  "stillness_threshold_px": 6.0,
+  "arm_touching_width_ratio": 1.6,
+  "max_attempts_per_view": 600,
+  "height_cm_min": 100,
+  "height_cm_max": 230,
+  "debug_measurement": false,
+  "level_ratios": {
+    "neck_mouth_fraction": 0.35,
+    "chest_fraction": 0.25,
+    "chest_search_band": 0.05,
+    "waist_min_fraction": 0.45,
+    "waist_max_fraction": 0.85,
+    "hip_min_fraction": -0.05,
+    "hip_max_fraction": 0.20
+  },
+  "correction_factors": {
+    "chest_factor": 1.0,
+    "waist_factor": 1.0,
+    "hip_factor": 1.0,
+    "neck_factor": 1.0,
+    "shoulder_factor": 1.12,
+    "inseam_factor": 0.95
+  },
+  "plausible_ranges_cm": {
+    "chest_cm": [60, 160],
+    "waist_cm": [50, 150],
+    "hip_cm": [70, 170],
+    "neck_cm": [25, 55],
+    "shoulder_cm": [30, 60]
+  }
+}

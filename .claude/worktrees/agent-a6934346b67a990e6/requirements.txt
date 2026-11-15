@@ -1,0 +1,26 @@
+fastapi==0.141.1
+uvicorn==0.52.1
+mediapipe==1.0.0
+pydantic-settings==2.14.2
+pytest==9.1.1
+httpx==0.28.1
+matplotlib==3.11.1
+websockets==15.0.1
+# CUDA build if you have an NVIDIA GPU (dramatically faster AI try-on --
+# see docs/phase-logs/phase7-plan.md's feasibility numbers): pip install
+# --index-url https://download.pytorch.org/whl/cu128 torch torchvision
+# Falls back to plain CPU wheels below if you don't; code auto-detects
+# torch.cuda.is_available() either way, just much slower without a GPU.
+torch==2.13.0
+torchvision==0.28.0
+onnx==1.22.0
+onnxscript==0.7.1
+onnxruntime==1.28.0
+python-multipart==0.0.32
+scikit-learn==1.9.0
+pymongo==4.17.0
+# AI virtual try-on (backend/tryon/ai_tryon.py) -- see README.md for the
+# one-time `git clone` setup step this also needs.
+diffusers==0.40.0
+transformers==5.16.1
+accelerate==1.14.0
